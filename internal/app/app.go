@@ -223,6 +223,11 @@ func (a *App) GetPresets() map[string]string {
 	return config.DiscordAppIDPresets()
 }
 
+// GetTFTPresets returns the named choices for the Teamfight Tactics picker.
+func (a *App) GetTFTPresets() map[string]string {
+	return config.TFTAppIDPresets()
+}
+
 // GetApplicationName resolves appID to its public Discord Application name,
 // so a custom ID can be shown by name instead of just its digits.
 func (a *App) GetApplicationName(ctx context.Context, appID string) (string, error) {

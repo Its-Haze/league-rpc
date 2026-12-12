@@ -1,19 +1,12 @@
 import { AppWindow, Bug, Gauge, RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useConfigBounds } from "../../hooks/useConfigBounds";
 import { useDefaultConfig } from "../../hooks/useDefaultConfig";
-import { useDiscordAppName } from "../../hooks/useDiscordAppName";
 import { usePresets } from "../../hooks/usePresets";
 import { useSettings } from "../../hooks/useSettings";
-import {
-  CUSTOM_PRESET_VALUE,
-  formatIntervalSeconds,
-  isCustomAppId,
-  resolveSelectValue,
-  type Bounds,
-} from "../../lib/advancedBounds";
-import { DISCORD_DEVELOPER_PORTAL_URL, openExternal } from "../../lib/links";
-import { DebouncedTextField, Field, Select, SettingsCard, Toggle } from "../ui";
+import { formatIntervalSeconds, type Bounds } from "../../lib/advancedBounds";
+import { DiscordAppPicker } from "../DiscordAppPicker";
+import { SettingsCard, Toggle } from "../ui";
 
 // The Advanced section: Discord App ID (preset or custom), the two tuning
 // intervals clamped to the config package's bounds, and debug logging.
@@ -22,57 +15,9 @@ export function AdvancedScreen() {
   const defaults = useDefaultConfig();
   const presets = usePresets();
   const bounds = useConfigBounds();
-  // null means "not editing custom yet"; once the user types, even an empty
-  // string sticks, so clearing the field to retype it doesn't snap back.
-  const [customAppId, setCustomAppId] = useState<string | null>(null);
-  // The user's own last custom id, independent of whatever preset is active
-  const lastCustomAppIdRef = useRef<string>("");
-
-  // Every hook must run before the "still loading" early return below, so
-  // these fall back to blank/inert values until cfg resolves.
-  const selectValue = cfg ? resolveSelectValue(cfg.discord_app_id, presets, customAppId !== null) : "";
-  const customValue = customAppId ?? cfg?.discord_app_id ?? "";
-  const resolvedName = useDiscordAppName(selectValue === CUSTOM_PRESET_VALUE ? customValue.trim() : "");
-
-  useEffect(() => {
-    if (cfg && isCustomAppId(cfg.discord_app_id, presets)) {
-      lastCustomAppIdRef.current = cfg.discord_app_id;
-    }
-  }, [cfg?.discord_app_id, presets]);
 
   if (!cfg) {
     return <p className="text-muted text-sm">Loading settings…</p>;
-  }
-
-  const presetOptions = [
-    ...Object.keys(presets).map((name) => ({ value: name, label: name })),
-    { value: CUSTOM_PRESET_VALUE, label: "Custom" },
-  ];
-  const appIdInvalid = selectValue === CUSTOM_PRESET_VALUE && customValue.trim() === "";
-
-  function handlePresetChange(value: string) {
-    if (value === CUSTOM_PRESET_VALUE) {
-      const restored = lastCustomAppIdRef.current || cfg!.discord_app_id;
-      setCustomAppId(restored);
-      // Actually switch back to it, not just pre-fill the text box: picking
-      // Custom again should mean "use my custom id", live, right away.
-      if (restored !== cfg!.discord_app_id) void applyPatch({ discord_app_id: restored });
-      return;
-    }
-    setCustomAppId(null);
-    const id = presets[value];
-    if (id) void applyPatch({ discord_app_id: id });
-  }
-
-  function handleCustomCommit(value: string) {
-    setCustomAppId(value);
-    if (value.trim() !== "") void applyPatch({ discord_app_id: value.trim() });
-  }
-
-  function handleAppIdReset() {
-    if (!defaults) return;
-    setCustomAppId(null);
-    if (defaults.discord_app_id !== cfg!.discord_app_id) void applyPatch({ discord_app_id: defaults.discord_app_id });
   }
 
   return (
@@ -83,42 +28,17 @@ export function AdvancedScreen() {
       <SettingsCard
         icon={AppWindow}
         title="Discord application"
-        description="Which app your presence appears under, including its name and icon on your profile."
+        description="Which app your League presence appears under, including its name and icon on your profile. Teamfight Tactics has its own on the TFT page."
       >
-        <Field
-          id="app-id-preset"
+        <DiscordAppPicker
+          idPrefix="app-id"
           label="Application"
           hint="Pick a preset, or point it at your own Discord app"
-          onReset={defaults ? handleAppIdReset : undefined}
-          isDefault={!defaults || cfg.discord_app_id === defaults.discord_app_id}
-        >
-          <Select
-            value={selectValue}
-            onValueChange={handlePresetChange}
-            options={presetOptions}
-            aria-label="Discord Application ID preset"
-          />
-        </Field>
-        {selectValue === CUSTOM_PRESET_VALUE && (
-          <>
-            <Field id="app-id-custom" label="Application ID">
-              <DebouncedTextField
-                id="app-id-custom"
-                value={customValue}
-                onCommit={handleCustomCommit}
-                className="border-border bg-surface-raised text-text rounded-sm border px-3 py-1.5 text-sm"
-                aria-invalid={appIdInvalid}
-              />
-            </Field>
-            {resolvedName && (
-              <p className="text-muted text-right text-xs">
-                Resolves to <span className="text-text font-medium">{resolvedName}</span>
-              </p>
-            )}
-            <CustomAppIdTutorial />
-          </>
-        )}
-        {appIdInvalid && <p className="text-danger text-xs">Discord Application ID must not be empty.</p>}
+          value={cfg.discord_app_id}
+          presets={presets}
+          defaultValue={defaults?.discord_app_id}
+          onChange={(id) => void applyPatch({ discord_app_id: id })}
+        />
       </SettingsCard>
 
       <SettingsCard
@@ -166,37 +86,6 @@ export function AdvancedScreen() {
         }
       />
     </div>
-  );
-}
-
-// A collapsed-by-default walkthrough for getting a custom Discord
-// Application ID, for users who don't already have one lying around.
-function CustomAppIdTutorial() {
-  return (
-    <details className="text-muted text-xs">
-      <summary className="text-muted hover:text-text select-none font-medium">
-        How do I get a custom Application ID?
-      </summary>
-      <ol className="mt-2 list-decimal space-y-1 pl-4">
-        <li>
-          Open the{" "}
-          <a
-            href={DISCORD_DEVELOPER_PORTAL_URL}
-            onClick={(e) => {
-              e.preventDefault();
-              openExternal(DISCORD_DEVELOPER_PORTAL_URL);
-            }}
-            className="text-accent underline"
-          >
-            Discord Developer Portal
-          </a>{" "}
-          and sign in with your Discord account.
-        </li>
-        <li>Click "New Application", give it a name, and create it.</li>
-        <li>On the app's "General Information" page, copy the "Application ID".</li>
-        <li>Paste that ID into the field above.</li>
-      </ol>
-    </details>
   );
 }
 

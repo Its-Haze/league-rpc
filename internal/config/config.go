@@ -9,7 +9,7 @@ import (
 )
 
 // CurrentSchemaVersion is the version stamped on every config the app writes.
-const CurrentSchemaVersion = 2
+const CurrentSchemaVersion = 3
 
 // Config is the versioned settings tree. It is persisted as JSON and edited
 // through the GUI; nothing reads settings from CLI flags.
@@ -53,6 +53,17 @@ type TFTConfig struct {
 	ShowStats     bool `json:"show_stats"`     // health and placement
 	ShowEmojis    bool `json:"show_emojis"`    // online/away emoji
 	ShowInClient  bool `json:"show_in_client"` // presence while idle in the TFT client
+
+	// DiscordAppID is the application TFT shows under. Empty means League's.
+	DiscordAppID string `json:"discord_app_id"`
+}
+
+// TFTAppID returns the Discord application Teamfight Tactics shows under.
+func (c *Config) TFTAppID() string {
+	if c.TFT.DiscordAppID == "" {
+		return c.DiscordAppID
+	}
+	return c.TFT.DiscordAppID
 }
 
 // defaultTFTConfig turns everything on.
@@ -64,6 +75,7 @@ func defaultTFTConfig() TFTConfig {
 		ShowStats:     true,
 		ShowEmojis:    true,
 		ShowInClient:  true,
+		DiscordAppID:  constants.DiscordAppIDTFT,
 	}
 }
 
@@ -226,5 +238,14 @@ func DiscordAppIDPresets() map[string]string {
 		"League of Legends": constants.DiscordAppIDDefault,
 		"League of Kittens": constants.DiscordAppIDKittens,
 		"League of Linux":   constants.DiscordAppIDLinux,
+	}
+}
+
+// TFTAppIDPresets returns the Discord applications offered for Teamfight
+// Tactics, besides showing it under the same one as League.
+func TFTAppIDPresets() map[string]string {
+	return map[string]string{
+		"Teamfight Tactics": constants.DiscordAppIDTFT,
+		"TFT for Kittens":   constants.DiscordAppIDTFTKittens,
 	}
 }

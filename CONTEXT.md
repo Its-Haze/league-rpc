@@ -26,6 +26,10 @@ _Avoid_: League client (for TFT), TFT mode
 Riot's launcher, which starts every Riot game. Its local API relays chat presence and party messages for each of them. It answers with no game open, so reaching it never means a game is running. Owned by `internal/riotclient`.
 _Avoid_: League client, LCU, launcher
 
+**Discord application**:
+The Discord-side app a presence shows under, which gives the profile its bold name. League and the `TFT client` can each have their own; a blank one for TFT means League's.
+_Avoid_: app name, client ID
+
 **Tactician**:
 The Little Legend, chibi or unbound champion a TFT player has equipped, shown as the large image. Riot's data and our older field names call it a companion.
 _Avoid_: pet, avatar

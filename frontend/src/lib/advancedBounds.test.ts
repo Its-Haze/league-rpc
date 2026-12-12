@@ -9,6 +9,7 @@ import {
   presetNameFor,
   presetSelectValue,
   resolveSelectValue,
+  withSameAsLeague,
 } from "./advancedBounds";
 
 describe("clampToBounds", () => {
@@ -84,6 +85,19 @@ describe("resolveSelectValue", () => {
   it("shows Custom for an unmatched id regardless of editingCustom", () => {
     expect(resolveSelectValue("999", presets, false)).toBe(CUSTOM_PRESET_VALUE);
     expect(resolveSelectValue("999", presets, true)).toBe(CUSTOM_PRESET_VALUE);
+  });
+});
+
+describe("withSameAsLeague", () => {
+  const presets = withSameAsLeague({ "Teamfight Tactics": "333" });
+
+  it("names the blank id instead of treating it as custom", () => {
+    expect(resolveSelectValue("", presets, false)).toBe("Same as League");
+    expect(isCustomAppId("", presets)).toBe(false);
+  });
+
+  it("keeps the other presets", () => {
+    expect(resolveSelectValue("333", presets, false)).toBe("Teamfight Tactics");
   });
 });
 

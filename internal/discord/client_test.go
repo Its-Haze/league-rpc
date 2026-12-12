@@ -3,9 +3,12 @@ package discord
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/its-haze/league-rpc/internal/config"
+	"github.com/its-haze/league-rpc/internal/state"
 	"github.com/rs/zerolog"
 )
 
@@ -237,5 +240,163 @@ func TestClient_ErrorReplyIsReported(t *testing.T) {
 	}
 	if !c.IsConnected() {
 		t.Fatal("a rejected activity must not drop the connection")
+	}
+}
+
+const leagueApp, tftApp = "league-app", "tft-app"
+
+func useApps(t *testing.T, c *Client, league, tft string) {
+	t.Helper()
+	cfg := *c.store.Load()
+	cfg.DiscordAppID, cfg.TFT.DiscordAppID = league, tft
+	t.Setenv("APPDATA", t.TempDir())
+	if err := c.store.Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func lastActivity(t *testing.T, conn *fakeIpcConn) string {
+	t.Helper()
+	var frame struct {
+		Args struct {
+			Activity *struct{ Details string } `json:"activity"`
+		} `json:"args"`
+	}
+	if err := json.Unmarshal(conn.sent[len(conn.sent)-1], &frame); err != nil {
+		t.Fatal(err)
+	}
+	if frame.Args.Activity == nil {
+		return "cleared"
+	}
+	return frame.Args.Activity.Details
+}
+
+func show(t *testing.T, c *Client, appID, details string) {
+	t.Helper()
+	if err := c.UpdatePresence(&RPCData{AppID: appID, Details: details}); err != nil {
+		t.Fatalf("UpdatePresence(%s) failed: %v", appID, err)
+	}
+}
+
+// Discord throttles handshakes, so going back and forth must not open more.
+func TestClient_SwitchingGamesReusesBothConnections(t *testing.T) {
+	league, tft := &fakeIpcConn{}, &fakeIpcConn{}
+	c := newTestClient(t, league, tft)
+	useApps(t, c, leagueApp, tftApp)
+	if err := c.Connect(); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 3 {
+		show(t, c, leagueApp, "league")
+		show(t, c, tftApp, "tft")
+		if got := lastActivity(t, league); got != "cleared" {
+			t.Fatalf("League still shows %q under TFT", got)
+		}
+		if got := lastActivity(t, tft); got != "tft" {
+			t.Fatalf("TFT shows %q", got)
+		}
+	}
+	if league.closed || tft.closed {
+		t.Error("a connection still in use was closed")
+	}
+
+	if err := c.Disconnect(); err != nil {
+		t.Fatal(err)
+	}
+	if !league.closed || !tft.closed {
+		t.Error("Disconnect left a connection open")
+	}
+}
+
+func TestClient_ClosesAnAppNoGameUsesAnyMore(t *testing.T) {
+	old, replacement := &fakeIpcConn{}, &fakeIpcConn{}
+	c := newTestClient(t, old, replacement)
+	useApps(t, c, leagueApp, "")
+	if err := c.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	show(t, c, leagueApp, "league")
+	useApps(t, c, "other-app", "")
+	show(t, c, "other-app", "league")
+	if !old.closed || lastActivity(t, old) != "cleared" {
+		t.Error("the replaced application was not cleared and closed")
+	}
+}
+
+func TestClient_SlowSwitchGivesUpAndReconnectsAsThatApp(t *testing.T) {
+	first, late, third := &fakeIpcConn{}, &fakeIpcConn{}, &fakeIpcConn{}
+	c := newTestClient(t, first)
+	useApps(t, c, leagueApp, tftApp)
+	if err := c.Connect(); err != nil {
+		t.Fatal(err)
+	}
+
+	release := make(chan struct{})
+	c.switchTimeout = 10 * time.Millisecond
+	c.dial = func() (ipcConn, error) { <-release; return late, nil }
+	if err := c.UpdatePresence(&RPCData{AppID: tftApp, Details: "tft"}); err == nil {
+		t.Fatal("expected the switch to give up")
+	}
+	if c.IsConnected() || !first.closed {
+		t.Fatal("expected a disconnect so the supervisor reconnects")
+	}
+	close(release)
+
+	c.dial = func() (ipcConn, error) { return third, nil }
+	if err := c.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(third.sent[0]), tftApp) {
+		t.Errorf("reconnected with %s, want %s", third.sent[0], tftApp)
+	}
+}
+
+func TestMapStateToPresence_PicksTheAppPerGame(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.DiscordAppID, cfg.TFT.DiscordAppID = leagueApp, tftApp
+	league, tft := state.NewState(), state.NewState()
+	tft.TFTClient = true
+	if got := MapStateToPresence(league, cfg).AppID; got != leagueApp {
+		t.Errorf("League app = %q", got)
+	}
+	if got := MapStateToPresence(tft, cfg).AppID; got != tftApp {
+		t.Errorf("TFT app = %q", got)
+	}
+	cfg.TFT.DiscordAppID = ""
+	if got := MapStateToPresence(tft, cfg).AppID; got != leagueApp {
+		t.Errorf("TFT without its own app = %q, want League's", got)
+	}
+}
+
+// failingSender rejects updates while fail is set.
+type failingSender struct {
+	*fakePresenceSender
+	fail bool
+}
+
+func (f *failingSender) UpdatePresence(rpc *RPCData) error {
+	if f.fail {
+		return errNotConnected
+	}
+	return f.fakePresenceSender.UpdatePresence(rpc)
+}
+
+func TestUpdater_FailedAppSwitchIsNotUndoneByTheHeartbeat(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.DiscordAppID, cfg.TFT.DiscordAppID = leagueApp, tftApp
+	sender := &failingSender{fakePresenceSender: newFakePresenceSender()}
+	u := NewUpdater(sender, config.NewStore(cfg), zerolog.Nop())
+
+	u.ImmediateUpdate(state.NewState())
+	tft := state.NewState()
+	tft.TFTClient = true
+	sender.fail = true
+	u.ImmediateUpdate(tft)
+	sender.fail = false
+	u.heartbeat()
+
+	if got := sender.sendAt(sender.sendCount() - 1).AppID; got != tftApp {
+		t.Errorf("heartbeat sent app %q, want %q", got, tftApp)
 	}
 }

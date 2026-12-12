@@ -2,9 +2,11 @@ package discord
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/its-haze/league-rpc/internal/config"
 	"github.com/its-haze/league-rpc/internal/discord/ipc"
@@ -16,6 +18,8 @@ const (
 	opcodeFrame     = 1
 )
 
+var errNotConnected = errors.New("not connected to Discord RPC")
+
 // ipcConn is what Client needs from a Discord IPC transport, letting tests
 // substitute a fake for *ipc.Conn.
 type ipcConn interface {
@@ -23,25 +27,32 @@ type ipcConn interface {
 	Close() error
 }
 
-// Client is a Discord IPC client, owning its own named-pipe connection so
-// Connect/Disconnect can be called repeatedly with no shared global state.
-type Client struct {
-	logger zerolog.Logger
-	store  *config.Store
-	dial   func() (ipcConn, error)
+// switchTimeout caps how long a presence update waits for another application's
+// connection. Discord holds handshakes for many seconds after a burst of them.
+const switchTimeout = 2 * time.Second
 
-	mu             sync.Mutex
-	conn           ipcConn
-	connected      bool
-	connectedAppID string // app ID the live connection was opened with
+// Client is a Discord IPC client. It keeps one connection per application it
+// has shown; an idle one shows nothing. Only current ever has a presence.
+type Client struct {
+	logger        zerolog.Logger
+	store         *config.Store
+	dial          func() (ipcConn, error)
+	switchTimeout time.Duration
+
+	mu        sync.Mutex
+	connected bool
+	conns     map[string]ipcConn // by application ID
+	current   string             // application the presence is shown under
+	wanted    string             // application last asked for, used on reconnect
 }
 
 // NewClient creates a new Discord RPC client
 func NewClient(store *config.Store, logger zerolog.Logger) *Client {
 	return &Client{
-		logger: logger,
-		store:  store,
-		dial:   dialIPC,
+		logger:        logger,
+		store:         store,
+		dial:          dialIPC,
+		switchTimeout: switchTimeout,
 	}
 }
 
@@ -50,55 +61,164 @@ func dialIPC() (ipcConn, error) {
 	return ipc.Dial()
 }
 
-// Connect dials Discord's IPC pipe and performs the handshake. The app ID is
-// read fresh from the Store so a changed setting takes effect on reconnect.
+// Connect opens the connection for the application last shown, or League's when
+// there is none yet. Others open the first time they are needed.
 func (c *Client) Connect() error {
-	appID := c.store.Load().DiscordAppID
-	c.logger.Info().Str("app_id", appID).Msg("Connecting to Discord RPC...")
-
-	conn, err := c.dial()
-	if err != nil {
-		return fmt.Errorf("failed to connect to Discord RPC: %w", err)
+	c.mu.Lock()
+	appID := c.wanted
+	c.mu.Unlock()
+	if !c.configured(appID) {
+		appID = c.store.Load().DiscordAppID
 	}
 
-	payload, err := json.Marshal(handshake{V: "1", ClientID: appID})
+	conn, err := c.open(appID)
 	if err != nil {
-		conn.Close()
-		return fmt.Errorf("failed to build Discord handshake: %w", err)
-	}
-	if _, err := conn.Send(opcodeHandshake, payload); err != nil {
-		conn.Close()
-		return fmt.Errorf("failed to send Discord handshake: %w", err)
+		return err
 	}
 
 	c.mu.Lock()
-	c.conn = conn
+	c.conns = map[string]ipcConn{appID: conn}
+	c.current = appID
 	c.connected = true
-	c.connectedAppID = appID
 	c.mu.Unlock()
 
 	c.logger.Info().Msg("Successfully connected to Discord RPC")
 	return nil
 }
 
-// Disconnect closes the Discord RPC connection.
-func (c *Client) Disconnect() error {
+// open dials Discord's IPC pipe and performs the handshake as appID.
+func (c *Client) open(appID string) (ipcConn, error) {
+	c.logger.Info().Str("app_id", appID).Msg("Connecting to Discord RPC...")
+
+	conn, err := c.dial()
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect to Discord RPC: %w", err)
+	}
+
+	payload, err := json.Marshal(handshake{V: "1", ClientID: appID})
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("failed to build Discord handshake: %w", err)
+	}
+	if _, err := conn.Send(opcodeHandshake, payload); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("failed to send Discord handshake: %w", err)
+	}
+	return conn, nil
+}
+
+// openWithin is open with a deadline. A connection that arrives late is closed.
+func (c *Client) openWithin(appID string, limit time.Duration) (ipcConn, error) {
+	type result struct {
+		conn ipcConn
+		err  error
+	}
+	done := make(chan result)
+	gaveUp := make(chan struct{})
+	go func() {
+		conn, err := c.open(appID)
+		select {
+		case done <- result{conn, err}:
+		case <-gaveUp:
+			if err == nil {
+				conn.Close()
+			}
+		}
+	}()
+
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		return r.conn, r.err
+	case <-timer.C:
+		close(gaveUp)
+		return nil, fmt.Errorf("discord did not answer for application %s within %s", appID, limit)
+	}
+}
+
+// configured reports whether either game is set to show under appID.
+func (c *Client) configured(appID string) bool {
+	cfg := c.store.Load()
+	return appID != "" && (appID == cfg.DiscordAppID || appID == cfg.TFTAppID())
+}
+
+// showAs makes appID the application presence is shown under, clearing the
+// previous one only once the new connection is ready.
+func (c *Client) showAs(appID string) error {
 	c.mu.Lock()
-	conn := c.conn
-	wasConnected := c.connected
-	c.conn = nil
+	if !c.connected {
+		if appID != "" {
+			c.wanted = appID
+		}
+		c.mu.Unlock()
+		return errNotConnected
+	}
+	if appID == "" || appID == c.current {
+		c.mu.Unlock()
+		return nil
+	}
+	c.wanted = appID
+	previous := c.conns[c.current]
+	next, open := c.conns[appID]
+	c.mu.Unlock()
+
+	if !open {
+		var err error
+		if next, err = c.openWithin(appID, c.switchTimeout); err != nil {
+			// The Connection Supervisor reconnects, as wanted, without a deadline.
+			c.drop()
+			return err
+		}
+	}
+
+	c.mu.Lock()
+	if !c.connected || c.conns[c.current] != previous {
+		c.mu.Unlock()
+		next.Close()
+		return errNotConnected
+	}
+	c.conns[appID] = next
+	c.current = appID
+	var unused []ipcConn
+	for id, conn := range c.conns {
+		if id != appID && !c.configured(id) {
+			unused = append(unused, conn)
+			delete(c.conns, id)
+		}
+	}
+	c.mu.Unlock()
+
+	// A failure here means that connection is already dead, and so is its presence.
+	if payload, err := newActivityFrame(nil); err == nil {
+		_, _ = previous.Send(opcodeFrame, payload)
+	}
+	for _, conn := range unused {
+		conn.Close()
+	}
+	return nil
+}
+
+// drop closes every connection and reports whether there was one.
+func (c *Client) drop() bool {
+	c.mu.Lock()
+	conns, wasConnected := c.conns, c.connected
+	c.conns = nil
+	c.current = ""
 	c.connected = false
 	c.mu.Unlock()
 
-	if !wasConnected {
-		return nil
-	}
-
-	c.logger.Info().Msg("Disconnecting from Discord RPC...")
-	if conn != nil {
+	for _, conn := range conns {
 		conn.Close()
 	}
-	c.logger.Info().Msg("Disconnected from Discord RPC")
+	return wasConnected
+}
+
+// Disconnect closes the Discord RPC connections.
+func (c *Client) Disconnect() error {
+	if c.drop() {
+		c.logger.Info().Msg("Disconnected from Discord RPC")
+	}
 	return nil
 }
 
@@ -112,6 +232,10 @@ func (c *Client) UpdatePresence(rpcData *RPCData) error {
 		Str("details", rpcData.Details).
 		Str("state", rpcData.State).
 		Msg("Updating Discord presence")
+
+	if err := c.showAs(rpcData.AppID); err != nil {
+		return fmt.Errorf("failed to switch Discord application: %w", err)
+	}
 
 	if err := c.setActivity(&activityPayload{
 		Details: rpcData.Details,
@@ -147,24 +271,13 @@ func (c *Client) ClearPresence() error {
 	return nil
 }
 
-// setActivity sends a SET_ACTIVITY frame. It marks the client disconnected
-// on any transport failure, so IsConnected() reflects reality immediately.
-func (c *Client) setActivity(activity *activityPayload) error {
-	c.mu.Lock()
-	conn := c.conn
-	connected := c.connected
-	c.mu.Unlock()
-
-	if !connected || conn == nil {
-		return fmt.Errorf("not connected to Discord RPC")
-	}
-
+// newActivityFrame builds a SET_ACTIVITY frame; a nil activity clears.
+func newActivityFrame(activity *activityPayload) ([]byte, error) {
 	nonce, err := newNonce()
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	payload, err := json.Marshal(activityFrame{
+	return json.Marshal(activityFrame{
 		Cmd: "SET_ACTIVITY",
 		Args: activityArgs{
 			Pid:      os.Getpid(),
@@ -172,6 +285,21 @@ func (c *Client) setActivity(activity *activityPayload) error {
 		},
 		Nonce: nonce,
 	})
+}
+
+// setActivity sends a SET_ACTIVITY frame. It marks the client disconnected
+// on any transport failure, so IsConnected() reflects reality immediately.
+func (c *Client) setActivity(activity *activityPayload) error {
+	c.mu.Lock()
+	conn := c.conns[c.current]
+	connected := c.connected
+	c.mu.Unlock()
+
+	if !connected || conn == nil {
+		return errNotConnected
+	}
+
+	payload, err := newActivityFrame(activity)
 	if err != nil {
 		return err
 	}
@@ -179,10 +307,7 @@ func (c *Client) setActivity(activity *activityPayload) error {
 	for attempt := 1; ; attempt++ {
 		reply, err := conn.Send(opcodeFrame, payload)
 		if err != nil {
-			c.mu.Lock()
-			c.connected = false
-			c.conn = nil
-			c.mu.Unlock()
+			c.drop()
 			return err
 		}
 		stripped, err := checkActivityReply(activity, reply)
@@ -231,11 +356,11 @@ func checkActivityReply(sent *activityPayload, reply []byte) (stripped bool, err
 		(sent.Assets.SmallImage != "" && got.SmallImage == ""), nil
 }
 
-// IsConnected returns whether the client is connected to Discord. A live
+// IsConnected returns whether the client is connected to Discord.
 func (c *Client) IsConnected() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.connected && c.connectedAppID == c.store.Load().DiscordAppID
+	return c.connected
 }
 
 // timestampFor builds the "Elapsed" timer timestamp, or nil if unset.

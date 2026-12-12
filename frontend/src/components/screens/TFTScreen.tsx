@@ -1,13 +1,16 @@
-import { Eye, Hexagon, MessageSquareText } from "lucide-react";
+import { AppWindow, Eye, Hexagon, MessageSquareText } from "lucide-react";
 import type { TemplatePair, TFTConfig } from "../../../bindings/github.com/its-haze/league-rpc/internal/config/models";
 import { useDefaultConfig } from "../../hooks/useDefaultConfig";
+import { useDiscordAppName } from "../../hooks/useDiscordAppName";
+import { useTFTPresets } from "../../hooks/usePresets";
 import { useSettings } from "../../hooks/useSettings";
 import { withTFT } from "../../lib/displayPatch";
 import { PRESENCE_CONTEXT_LABELS, TFT_CONTEXTS } from "../../lib/presenceContexts";
+import { DiscordAppPicker } from "../DiscordAppPicker";
 import { Field, SettingsCard, Tabs, Toggle } from "../ui";
 import { TemplateEditor } from "./display/TemplateEditor";
 
-const TOGGLES: { key: keyof TFTConfig; label: string; hint: string }[] = [
+const TOGGLES: { key: Exclude<keyof TFTConfig, "discord_app_id">; label: string; hint: string }[] = [
   { key: "show_tactician", label: "Show tactician", hint: "Your equipped tactician as the big picture, updated when you swap" },
   { key: "show_rank", label: "Show rank", hint: "Rank emblem. The TFT client doesn't share LP" },
   { key: "show_stats", label: "Show stats", hint: "Health and placement, updated when each fight starts" },
@@ -20,6 +23,8 @@ const TOGGLES: { key: keyof TFTConfig; label: string; hint: string }[] = [
 export function TFTScreen() {
   const { cfg, error, applyPatch } = useSettings();
   const defaults = useDefaultConfig();
+  const presets = useTFTPresets();
+  const leagueAppName = useDiscordAppName(cfg?.discord_app_id ?? "");
 
   if (!cfg) {
     return <p className="text-muted text-sm">Loading settings…</p>;
@@ -78,6 +83,27 @@ export function TFTScreen() {
                 />
               </Field>
             ))}
+          </SettingsCard>
+
+          <SettingsCard
+            icon={AppWindow}
+            title="Discord application"
+            description="The name and icon Discord shows while Teamfight Tactics is the game on your profile."
+          >
+            <DiscordAppPicker
+              idPrefix="tft-app-id"
+              label="Application"
+              hint={
+                tft.discord_app_id === "" && leagueAppName
+                  ? `Currently ${leagueAppName}`
+                  : "Pick a preset, or point it at your own Discord app"
+              }
+              value={tft.discord_app_id}
+              presets={presets}
+              defaultValue={defaults?.tft.discord_app_id}
+              customStart={cfg.discord_app_id}
+              onChange={(id) => void applyPatch(withTFT(cfg, { discord_app_id: id }))}
+            />
           </SettingsCard>
 
           <SettingsCard

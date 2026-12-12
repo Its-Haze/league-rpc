@@ -33,6 +33,13 @@ export function presetNameFor(
   return null;
 }
 
+export type AppPresets = Record<string, string | undefined>;
+
+// Adds the blank id TFT uses to follow League's application.
+export function withSameAsLeague(presets: AppPresets): AppPresets {
+  return { "Same as League": "", ...presets };
+}
+
 export const CUSTOM_PRESET_VALUE = "__custom__";
 
 // The value the preset <Select> should show: the matching preset's name, or

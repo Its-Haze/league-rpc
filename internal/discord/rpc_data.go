@@ -3,6 +3,7 @@ package discord
 // RPCData represents the data to be displayed in Discord Rich Presence
 // This is equivalent to the Python RPCData dataclass
 type RPCData struct {
+	AppID      string // Discord application to show under; empty keeps the current one
 	LargeImage string // URL to the large image
 	LargeText  string // Text shown when hovering over large image
 	SmallImage string // URL to the small image
@@ -19,7 +20,8 @@ func (r *RPCData) Equals(other *RPCData) bool {
 		return false
 	}
 
-	return r.LargeImage == other.LargeImage &&
+	return r.AppID == other.AppID &&
+		r.LargeImage == other.LargeImage &&
 		r.LargeText == other.LargeText &&
 		r.SmallImage == other.SmallImage &&
 		r.SmallText == other.SmallText &&

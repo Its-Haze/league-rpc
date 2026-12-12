@@ -15,6 +15,10 @@ const (
 	DiscordAppIDKittens = "1230607224296968303" // League of Kittens
 	DiscordAppIDLinux   = "1185274747836174377" // League of Linux
 
+	// Discord App IDs for Teamfight Tactics
+	DiscordAppIDTFT        = "1581373877542588637" // Teamfight Tactics
+	DiscordAppIDTFTKittens = "1581374861480173600" // TFT for Kittens
+
 	// LCU API Endpoints (for reference)
 	EndpointSummoner             = "/lol-summoner/v1/current-summoner"
 	EndpointGameflow             = "/lol-gameflow/v1/gameflow-phase"

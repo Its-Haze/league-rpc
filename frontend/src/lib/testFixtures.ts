@@ -4,7 +4,7 @@ import type { Config } from "../../bindings/github.com/its-haze/league-rpc/inter
 // for defaults (internal/config.DefaultConfig() is), just a fixture shape.
 export function DefaultConfig(): Config {
   return {
-    schema_version: 2,
+    schema_version: 3,
     discord_app_id: "1194034071588851783",
     theme: "system",
     onboarding_complete: false,
@@ -35,6 +35,7 @@ export function DefaultConfig(): Config {
       show_stats: true,
       show_emojis: true,
       show_in_client: true,
+      discord_app_id: "1581373877542588637",
     },
     behavior: {
       launch_at_startup: false,

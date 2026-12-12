@@ -276,6 +276,7 @@ func (u *Updater) executeUpdate(st *state.State) {
 
 	if err := u.client.UpdatePresence(rpcData); err != nil {
 		u.logger.Warn().Err(err).Msg("Failed to update Discord presence")
+		u.retryAppSwitch(rpcData)
 		return
 	}
 
@@ -283,6 +284,17 @@ func (u *Updater) executeUpdate(st *state.State) {
 	u.previousRPCData = rpcData.Copy()
 	u.lastSentDetails = rpcData.Details
 	u.recordSent(rpcData)
+	u.startReclaimBurst()
+}
+
+// retryAppSwitch hands a presence that failed to move to another application
+// to the heartbeat, which would otherwise bring the old game back.
+func (u *Updater) retryAppSwitch(rpc *RPCData) {
+	if u.previousRPCData == nil || u.previousRPCData.AppID == rpc.AppID {
+		return
+	}
+	u.previousRPCData = rpc.Copy()
+	u.lastSentDetails = ""
 	u.startReclaimBurst()
 }
 
@@ -324,6 +336,7 @@ func (u *Updater) ImmediateUpdate(st *state.State) {
 
 	if err := u.client.UpdatePresence(rpcData); err != nil {
 		u.logger.Warn().Err(err).Msg("Failed to update Discord presence")
+		u.retryAppSwitch(rpcData)
 		return
 	}
 
@@ -345,6 +358,9 @@ func (u *Updater) UpdatePlaceholder(rpcData *RPCData) {
 		u.timer.Stop()
 		u.timer = nil
 	}
+
+	// The placeholder only ever announces League.
+	rpcData.AppID = u.store.Load().DiscordAppID
 
 	if err := u.client.UpdatePresence(rpcData); err != nil {
 		u.logger.Warn().Err(err).Msg("Failed to update Discord placeholder presence")

@@ -3,6 +3,8 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/its-haze/league-rpc/pkg/constants"
 )
 
 // migrationStep rewrites a raw config file from one schema version to the next.
@@ -13,6 +15,7 @@ type migrationStep func(raw []byte) ([]byte, error)
 // first released schema, so no file predates it.
 var migrations = map[int]migrationStep{
 	1: splitOutTFT,
+	2: splitOutTFTApp,
 }
 
 // splitOutTFT gives TFT its own settings, seeded from the shared ones it used
@@ -56,6 +59,31 @@ func splitOutTFT(raw []byte) ([]byte, error) {
 	}
 
 	tree["schema_version"] = 2
+	return json.Marshal(tree)
+}
+
+// splitOutTFTApp gives TFT its own Discord application. Anyone who moved off
+// the default one keeps their choice, or gets its Teamfight Tactics version.
+func splitOutTFTApp(raw []byte) ([]byte, error) {
+	var tree map[string]any
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		return nil, fmt.Errorf("reading the v2 config: %w", err)
+	}
+
+	appID, _ := tree["discord_app_id"].(string)
+	if appID != "" && appID != constants.DiscordAppIDDefault {
+		tft := child(tree, "tft")
+		if tft == nil {
+			tft = map[string]any{}
+			tree["tft"] = tft
+		}
+		tft["discord_app_id"] = ""
+		if appID == constants.DiscordAppIDKittens {
+			tft["discord_app_id"] = constants.DiscordAppIDTFTKittens
+		}
+	}
+
+	tree["schema_version"] = 3
 	return json.Marshal(tree)
 }
 

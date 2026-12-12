@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/its-haze/league-rpc/pkg/constants"
 )
 
 // withMigrations swaps the step table for the duration of a test.
@@ -161,7 +163,41 @@ func TestLoad_V2WithoutTFTBlockKeepsTFTOn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got.TFT != defaultTFTConfig() {
-		t.Errorf("TFT = %+v, want the defaults", got.TFT)
+	want := defaultTFTConfig()
+	want.DiscordAppID = "" // a custom League app is kept for TFT too
+	if got.TFT != want {
+		t.Errorf("TFT = %+v, want %+v", got.TFT, want)
+	}
+}
+
+func TestLoad_V2KeepsAChosenAppForBothGames(t *testing.T) {
+	writeConfigFile(t, `{"schema_version": 2, "discord_app_id": "999", "tft": {"enabled": true, "show_rank": false}}`)
+
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.DiscordAppID != "999" || got.TFTAppID() != "999" {
+		t.Errorf("League app = %q, TFT app = %q, want 999 for both", got.DiscordAppID, got.TFTAppID())
+	}
+	if got.TFT.ShowRank || !got.TFT.Enabled {
+		t.Errorf("other TFT settings changed: %+v", got.TFT)
+	}
+}
+
+func TestLoad_V2PresetsGetTheirTFTVersion(t *testing.T) {
+	for league, want := range map[string]string{
+		constants.DiscordAppIDDefault: constants.DiscordAppIDTFT,
+		constants.DiscordAppIDKittens: constants.DiscordAppIDTFTKittens,
+		constants.DiscordAppIDLinux:   constants.DiscordAppIDLinux,
+	} {
+		writeConfigFile(t, `{"schema_version": 2, "discord_app_id": "`+league+`", "tft": {"enabled": true}}`)
+		got, err := Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if got.DiscordAppID != league || got.TFTAppID() != want {
+			t.Errorf("from %s: League app = %q, TFT app = %q, want TFT %q", league, got.DiscordAppID, got.TFTAppID(), want)
+		}
 	}
 }

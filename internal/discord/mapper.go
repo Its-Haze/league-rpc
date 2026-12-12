@@ -6,18 +6,25 @@ import (
 	"github.com/its-haze/league-rpc/pkg/types"
 )
 
-// MapStateToPresence converts application state to Discord RPC data
-// This is the main routing function that determines which presence builder to use
+// MapStateToPresence converts application state to Discord RPC data, under the
+// Discord application the user picked for that game.
 func MapStateToPresence(st *state.State, cfg *config.Config) *RPCData {
 	if st == nil {
 		return &RPCData{}
 	}
 
 	if isTFT(st) {
-		return BuildTFTPresence(st, cfg)
+		rpc := BuildTFTPresence(st, cfg)
+		rpc.AppID = cfg.TFTAppID()
+		return rpc
 	}
+	rpc := buildLeaguePresence(st, cfg)
+	rpc.AppID = cfg.DiscordAppID
+	return rpc
+}
 
-	// Route to appropriate builder based on game flow phase
+// buildLeaguePresence picks the presence builder for League's current phase.
+func buildLeaguePresence(st *state.State, cfg *config.Config) *RPCData {
 	switch st.GameFlowPhase {
 	case types.GameFlowInProgress:
 		// Champion/skin/chroma resolve once per match and ChampionID is

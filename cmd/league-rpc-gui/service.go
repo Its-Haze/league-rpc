@@ -71,6 +71,11 @@ func (s *guiService) GetPresets() map[string]string {
 	return s.app.GetPresets()
 }
 
+// GetTFTPresets returns the named choices for the Teamfight Tactics picker.
+func (s *guiService) GetTFTPresets() map[string]string {
+	return s.app.GetTFTPresets()
+}
+
 // GetApplicationName resolves appID to its public Discord Application name.
 func (s *guiService) GetApplicationName(ctx context.Context, appID string) (string, error) {
 	return s.app.GetApplicationName(ctx, appID)

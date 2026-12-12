@@ -91,7 +91,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       {
         question: "Can I change the app name Discord shows?",
         answer:
-          "Advanced page. Presets switch between the Discord applications this ships with, Custom takes your own App ID. The bold name comes from the application, the lines under it from Display.",
+          "Advanced page for League, TFT page for Teamfight Tactics. Presets switch between the Discord applications this ships with, Custom takes your own App ID. The bold name comes from the application, the lines under it from Display.",
         links: [{ label: "Discord developer portal", href: DISCORD_DEVELOPER_PORTAL_URL }],
       },
     ],

@@ -13,8 +13,8 @@ export interface PresencePreviewProps {
 // recomputation, so this can never disagree with what Discord shows.
 export function PresencePreview({ status }: PresencePreviewProps) {
   const { cfg } = useSettings();
-  const appName = useDiscordAppName(cfg?.discord_app_id ?? "");
   const presence = status?.presence;
+  const appName = useDiscordAppName(presence?.AppID || (cfg?.discord_app_id ?? ""));
 
   return (
     <SettingsCard
