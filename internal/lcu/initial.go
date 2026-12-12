@@ -136,6 +136,11 @@ func (c *Client) fetchLobbyFromGameflowMetadata() error {
 	}
 
 	ls := meta.CurrentLobbyStatus
+	// queueId is -1 when not in a lobby. Custom lobbies can lack a queue too,
+	// but they never need the lookup.
+	if ls.QueueID < 0 && !ls.IsCustom && !ls.IsPracticeTool {
+		return fmt.Errorf("gameflow metadata has no queue")
+	}
 	c.resolveLobbyFromMetadata(ls.LobbyID, ls.QueueID, len(ls.MemberSummonerIds), ls.IsCustom, ls.IsPracticeTool)
 	return nil
 }

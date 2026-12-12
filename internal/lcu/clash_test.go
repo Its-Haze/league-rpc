@@ -190,3 +190,43 @@ func TestHandleGameFlowPhaseUpdate_SlowLookupDoesNotRewindPhase(t *testing.T) {
 		t.Fatalf("GameFlowPhase = %q, want InProgress", got)
 	}
 }
+
+// With no lobby the metadata still answers, with queueId -1. Looking that up
+// 404s and logs a warning, so it has to count as finding nothing.
+func TestRefreshLobbyAndQueue_NoLobbySkipsTheQueueLookup(t *testing.T) {
+	tests := []struct {
+		name     string
+		isCustom bool
+		found    bool
+		queue    string
+	}{
+		{"idle in client", false, false, "Clash"},
+		{"custom lobby without a queue", true, true, "Custom Game"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			routes := clashRoutes()
+			meta := routes["/lol-gameflow/v1/gameflow-metadata/player-status"]
+			meta.body = fmt.Sprintf(`{"currentLobbyStatus":{"isCustom":%t,"isPracticeTool":false,`+
+				`"lobbyId":"","memberSummonerIds":[],"queueId":-1}}`, tt.isCustom)
+			routes["/lol-gameflow/v1/gameflow-metadata/player-status"] = meta
+
+			c, stateMgr := newRoutedClient(t, routes)
+			routed := c.getFn
+			c.getFn = func(path string) (*http.Response, error) {
+				if strings.HasPrefix(path, "/lol-game-queues/") {
+					t.Errorf("unexpected queue lookup: %s", path)
+				}
+				return routed(path)
+			}
+			stateMgr.UpdateField(func(s *state.State) { s.QueueName = "Clash" })
+
+			if got := c.refreshLobbyAndQueue(); got != tt.found {
+				t.Errorf("refreshLobbyAndQueue() = %v, want %v", got, tt.found)
+			}
+			if got := stateMgr.Get().QueueName; got != tt.queue {
+				t.Errorf("QueueName = %q, want %q", got, tt.queue)
+			}
+		})
+	}
+}
