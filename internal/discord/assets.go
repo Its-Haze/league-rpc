@@ -34,7 +34,10 @@ var animatedSkins = map[string]string{
 	"Seraphine_3":    "Seraphine_3.gif",    // Graceful Phoenix Seraphine
 	"Sett_66":        "Sett_66.gif",        // Radiant Serpent Sett
 	"Sona_6":         "Sona_6.gif",         // DJ Sona
+	"Sona_77":        "Sona_77.gif",        // DJ Sona Ultimate Remix
+	"Tristana_80":    "Tristana_80.gif",    // Immortalized Legend Tristana
 	"Udyr_3":         "Udyr_3.gif",         // Spirit Guard Udyr
+	"Viego_43":       "Viego_43.gif",       // Revenant Reign Viego
 }
 
 // launchingPlaceholderSkins is the pool the "launching" placeholder's large

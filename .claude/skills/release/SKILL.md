@@ -26,6 +26,12 @@ version number and the release notes together.
    be committed before the release notes step, since the notes describe
    what shipped, not what merely exists in the tree.
 
+   Also look for animated skins Riot has added since the last release, and
+   tell the user about any that are missing. Each needs a GIF in
+   `Its-Haze/league-assets` and an entry in `internal/discord/assets.go`:
+   `CHECK_ANIMATED_SKINS=1 go test ./internal/discord -run AnimatedSkins -count=1`
+   (run it in Bash).
+
 2. **Propose a version number.** Tags in this repo are `vX.Y.Z`
    (`internal/version/version.go` reports whatever gets injected at build
    time). Infer the bump from what actually changed, the same way you'd

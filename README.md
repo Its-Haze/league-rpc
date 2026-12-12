@@ -137,6 +137,12 @@ Ultimate skins animate on Discord.
   <img src="https://raw.githubusercontent.com/Its-Haze/league-assets/master/animated_skins/Udyr_3.gif" width="150" alt="Udyr"/>
 </div>
 
+<div align="left">
+  <img src="https://raw.githubusercontent.com/Its-Haze/league-assets/master/animated_skins/Sona_77.gif" width="150" alt="Sona"/>
+  <img src="https://raw.githubusercontent.com/Its-Haze/league-assets/master/animated_skins/Tristana_80.gif" width="150" alt="Tristana"/>
+  <img src="https://raw.githubusercontent.com/Its-Haze/league-assets/master/animated_skins/Viego_43.gif" width="150" alt="Viego"/>
+</div>
+
 ### TFT (Teamfight Tactics)
 
 Showcase your favourite tactician! Swap it in the client and your presence follows.
