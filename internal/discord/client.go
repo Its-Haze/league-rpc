@@ -176,14 +176,59 @@ func (c *Client) setActivity(activity *activityPayload) error {
 		return err
 	}
 
-	if _, err := conn.Send(opcodeFrame, payload); err != nil {
-		c.mu.Lock()
-		c.connected = false
-		c.conn = nil
-		c.mu.Unlock()
-		return err
+	for attempt := 1; ; attempt++ {
+		reply, err := conn.Send(opcodeFrame, payload)
+		if err != nil {
+			c.mu.Lock()
+			c.connected = false
+			c.conn = nil
+			c.mu.Unlock()
+			return err
+		}
+		stripped, err := checkActivityReply(activity, reply)
+		if err != nil {
+			return err
+		}
+		if !stripped {
+			return nil
+		}
+		if attempt == maxImageAttempts {
+			c.logger.Warn().Int("attempts", attempt).Msg("Discord dropped the presence images on every attempt")
+			return nil
+		}
+		c.logger.Debug().Int("attempt", attempt).Msg("Discord dropped the presence images, resending")
 	}
-	return nil
+}
+
+// Discord 2.0 drops URL images from about every other SET_ACTIVITY, so a
+// stripped reply is resent; observed alternation means one retry usually lands.
+const maxImageAttempts = 3
+
+// checkActivityReply reports an ERROR reply as an error, and stripped=true when
+// images we sent are missing from the activity Discord echoed back.
+func checkActivityReply(sent *activityPayload, reply []byte) (stripped bool, err error) {
+	var r struct {
+		Evt  string `json:"evt"`
+		Data *struct {
+			Message string          `json:"message"`
+			Assets  *activityAssets `json:"assets"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(reply, &r) != nil || r.Data == nil {
+		return false, nil
+	}
+	if r.Evt == "ERROR" {
+		return false, fmt.Errorf("discord rejected the activity: %s", r.Data.Message)
+	}
+	if sent == nil || sent.Assets == nil {
+		return false, nil
+	}
+	got := r.Data.Assets
+	if got == nil {
+		got = &activityAssets{}
+	}
+	return (sent.Assets.LargeImage != "" && got.LargeImage == "") ||
+		(sent.Assets.SmallImage != "" && got.SmallImage == ""), nil
 }
 
 // IsConnected returns whether the client is connected to Discord. A live

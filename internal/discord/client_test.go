@@ -159,3 +159,83 @@ func TestClient_ClearPresenceNoopsWhenNotConnected(t *testing.T) {
 		t.Fatalf("expected ClearPresence() to no-op without error when disconnected, got %v", err)
 	}
 }
+
+// scriptedIpcConn returns its replies in order, then repeats the last one.
+type scriptedIpcConn struct {
+	fakeIpcConn
+	replies []string
+}
+
+func (s *scriptedIpcConn) Send(opcode int32, payload []byte) ([]byte, error) {
+	s.fakeIpcConn.Send(opcode, payload)
+	if opcode == opcodeHandshake {
+		return []byte(`{"cmd":"DISPATCH","evt":"READY","data":{"v":1}}`), nil
+	}
+	r := s.replies[0]
+	if len(s.replies) > 1 {
+		s.replies = s.replies[1:]
+	}
+	return []byte(r), nil
+}
+
+const (
+	replyStripped = `{"cmd":"SET_ACTIVITY","data":{"details":"In Game","assets":{}},"evt":null}`
+	replyKept     = `{"cmd":"SET_ACTIVITY","data":{"details":"In Game","assets":{"large_image":"mp:external/x/https/a","small_image":"mp:external/y/https/b"}},"evt":null}`
+)
+
+func connectScripted(t *testing.T, replies ...string) (*Client, *scriptedIpcConn) {
+	t.Helper()
+	conn := &scriptedIpcConn{replies: replies}
+	c := NewClient(config.NewStore(config.DefaultConfig()), zerolog.Nop())
+	c.dial = func() (ipcConn, error) { return conn, nil }
+	if err := c.Connect(); err != nil {
+		t.Fatalf("Connect() failed: %v", err)
+	}
+	return c, conn
+}
+
+var withImages = &RPCData{Details: "In Game", LargeImage: "https://a", SmallImage: "https://b"}
+
+// Discord 2.0 drops URL images from roughly every other SET_ACTIVITY (seen 2026-12-12).
+func TestClient_ResendsWhenDiscordStripsImages(t *testing.T) {
+	c, conn := connectScripted(t, replyStripped, replyKept)
+	if err := c.UpdatePresence(withImages); err != nil {
+		t.Fatalf("UpdatePresence() failed: %v", err)
+	}
+	if conn.sendCalls != 3 { // handshake + stripped + kept
+		t.Fatalf("expected one resend after a stripped reply, got %d sends", conn.sendCalls)
+	}
+}
+
+func TestClient_GivesUpAfterMaxImageAttempts(t *testing.T) {
+	c, conn := connectScripted(t, replyStripped)
+	if err := c.UpdatePresence(withImages); err != nil {
+		t.Fatalf("a stripped image is not a failed update, got %v", err)
+	}
+	if got := conn.sendCalls - 1; got != maxImageAttempts {
+		t.Fatalf("expected %d activity sends, got %d", maxImageAttempts, got)
+	}
+	if !c.IsConnected() {
+		t.Fatal("stripped images must not drop the connection")
+	}
+}
+
+func TestClient_NoResendWithoutImages(t *testing.T) {
+	c, conn := connectScripted(t, replyStripped)
+	if err := c.UpdatePresence(&RPCData{Details: "In Game"}); err != nil {
+		t.Fatalf("UpdatePresence() failed: %v", err)
+	}
+	if conn.sendCalls != 2 {
+		t.Fatalf("expected no resend for an activity without images, got %d sends", conn.sendCalls)
+	}
+}
+
+func TestClient_ErrorReplyIsReported(t *testing.T) {
+	c, _ := connectScripted(t, `{"cmd":"SET_ACTIVITY","data":{"code":4000,"message":"child \"state\" fails"},"evt":"ERROR"}`)
+	if err := c.UpdatePresence(&RPCData{Details: "In Game", State: "x"}); err == nil {
+		t.Fatal("expected an ERROR reply to surface as an error")
+	}
+	if !c.IsConnected() {
+		t.Fatal("a rejected activity must not drop the connection")
+	}
+}

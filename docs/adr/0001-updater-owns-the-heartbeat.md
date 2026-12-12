@@ -9,3 +9,11 @@ We're consolidating all of that into the existing `discord.Updater` (`internal/d
 `discord.Client.UpdatePresence`/`ClearPresence` must only ever be called through `Updater`. No separate goroutine touches the Discord connection directly, so `Updater`'s existing `sync.Mutex` is sufficient to serialize debounce, heartbeat, and reclaim against each other.
 
 Considered running debounce, heartbeat, and reclaim as separate goroutines, each owning its own timer, for a cleaner separation of concerns. Rejected it: a single goroutine driven by one ticker covers all three with one clock and one lock, and splitting them apart would only add coordination overhead between goroutines that all touch the same Discord connection anyway.
+
+## Amendment: Discord 2.0 forces a slow cadence (2026-12-12)
+
+The Discord 2.0 desktop client resolves image URLs in `large_image` and `small_image` on every `SET_ACTIVITY`, and drops them when calls arrive too fast. It still accepts the activity, so the profile shows the app icon in place of our image. The 2-second heartbeat plus the 8-step, 750 ms reclaim burst stripped the images from most sends. With a single sender 3 seconds apart, 1 send in 12 was stripped. With a 15-second heartbeat and no burst, none were, and League's own presence did not take over during the test.
+
+The cadence is now a 15-second heartbeat with the reclaim burst off. The single goroutine, the debounce and the zero-width-space resend stay as decided above. `Client.setActivity` reads Discord's reply and resends, up to three attempts in total, when images we sent are missing from it.
+
+Trade-off: the original 2-second cadence existed because League's presence outlasted a 5-second heartbeat under the old Discord client. If League's presence starts winning again, it will show first right after a phase change. Raising the send rate again would bring the image loss back, so look for another way to reclaim first.

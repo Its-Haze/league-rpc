@@ -322,3 +322,14 @@ func TestUpdater_HeartbeatTogglesZeroWidthSpaceOnUnchangedResends(t *testing.T) 
 		t.Fatalf("expected the toggle to alternate back to the original details, got %q", thirdDetails)
 	}
 }
+
+// Discord 2.0 drops URL images when SET_ACTIVITY arrives faster than every few
+// seconds (measured 2026-12-12: 2s heartbeat plus burst stripped most sends).
+func TestDefaultCadenceStaysSlowEnoughForDiscordImages(t *testing.T) {
+	if DefaultHeartbeatInterval < 10*time.Second {
+		t.Fatalf("heartbeat %v is fast enough for Discord to drop presence images", DefaultHeartbeatInterval)
+	}
+	if DefaultReclaimBurstCount != 0 {
+		t.Fatalf("a reclaim burst of %d rapid sends makes Discord drop presence images", DefaultReclaimBurstCount)
+	}
+}

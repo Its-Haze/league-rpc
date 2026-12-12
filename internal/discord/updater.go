@@ -20,12 +20,12 @@ type presenceSender interface {
 
 var _ presenceSender = (*Client)(nil)
 
-// Default heartbeat/reclaim cadence. Tighter than the reference's 5s/1.5s/4
-// since League's native presence was observed outlasting a 5s heartbeat.
+// Default heartbeat/reclaim cadence. Discord 2.0 drops URL images from rapid
+// SET_ACTIVITY calls, so the burst is off and the heartbeat slow. See ADR-0001.
 const (
-	DefaultHeartbeatInterval = 2 * time.Second
+	DefaultHeartbeatInterval = 15 * time.Second
 	DefaultReclaimInterval   = 750 * time.Millisecond
-	DefaultReclaimBurstCount = 8
+	DefaultReclaimBurstCount = 0
 )
 
 // zeroWidthSpace forces a resend's Details to differ from what was last
