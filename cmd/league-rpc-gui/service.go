@@ -89,13 +89,13 @@ func (s *guiService) RenderTemplatePreview(ctx string, tmpl config.TemplatePair,
 
 // GetDisplayPreview renders ctx's template with showStats/showEmojis
 // honored, for the Display screen's live preview of the current settings.
-func (s *guiService) GetDisplayPreview(ctx string, tmpl config.TemplatePair, showStats, showEmojis, showTactician bool) (app.TemplatePreview, error) {
-	return s.app.GetDisplayPreview(ctx, tmpl, showStats, showEmojis, showTactician)
+func (s *guiService) GetDisplayPreview(ctx string, tmpl config.TemplatePair, cfg config.Config) (app.DisplayPreview, error) {
+	return s.app.GetDisplayPreview(ctx, tmpl, cfg)
 }
 
-// GetPreviewAssets returns sample image URLs for the Display screen's preview.
-func (s *guiService) GetPreviewAssets() app.PreviewAssets {
-	return s.app.GetPreviewAssets()
+// CheckImageLink reports whether link is an image Discord can show.
+func (s *guiService) CheckImageLink(ctx context.Context, link string) app.ImageLinkCheck {
+	return s.app.CheckImageLink(ctx, link)
 }
 
 // GetStatus returns the current status snapshot for the frontend.

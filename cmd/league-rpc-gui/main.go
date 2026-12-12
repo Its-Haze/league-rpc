@@ -14,6 +14,7 @@ import (
 	"github.com/its-haze/league-rpc/internal/config"
 	"github.com/its-haze/league-rpc/internal/daemon"
 	"github.com/its-haze/league-rpc/internal/discordapp"
+	"github.com/its-haze/league-rpc/internal/imagelink"
 	"github.com/its-haze/league-rpc/internal/logging"
 	"github.com/its-haze/league-rpc/internal/startup"
 	"github.com/its-haze/league-rpc/internal/updates"
@@ -102,6 +103,7 @@ func main() {
 		app.WithUpdater(updateAdapter{updateCoord}),
 		app.WithLogs(sink.Ring, logDir),
 		app.WithAppNameLookup(discordapp.New(discordapp.NewProductionHTTPDoer())),
+		app.WithImageChecker(imagelink.New(imagelink.NewProductionHTTPDoer())),
 	)
 	svc := newGUIService(guiApp)
 	wailsApp.RegisterService(application.NewService(svc))

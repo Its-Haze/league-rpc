@@ -83,7 +83,7 @@ func TestTFTPresence_Stats(t *testing.T) {
 
 func TestTFTPresence_TogglesAreSeparateFromLeague(t *testing.T) {
 	cfg := config.DefaultConfig()
-	cfg.TFT = config.TFTConfig{Enabled: true, ShowInClient: true}
+	cfg.TFT = config.TFTConfig{Enabled: true, ShowInClient: true, MainImage: config.ImageChoice{Source: config.ImageTFTLogo}}
 	st := tftState(types.GameFlowInProgress)
 	st.TFTHealth, st.TFTPlacement = 72, 3
 

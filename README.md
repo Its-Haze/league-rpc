@@ -81,6 +81,8 @@ Who let the Kitten and the Penguin out? Your summoner icon shows up on Discord w
 
 ![summoner-icon-1](images/in_client_icon_1.png) ![summoner-icon-2](images/in_client_icon_2.png)
 
+Would you rather show something else? Pick the League logo, classic or modern, or your own image or GIF. The small image in the corner can be changed too, or hidden.
+
 There's an online and away marker too, if you want it.
 
 ![Online](images/in_client_online_status.png) ![Away](images/in_client_away_status.png)

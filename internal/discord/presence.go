@@ -35,23 +35,26 @@ func BuildInClientPresence(st *state.State, cfg *config.Config) *RPCData {
 		"availability": string(st.Availability),
 	})
 
-	return &RPCData{
-		LargeImage: GetProfileIconURL(st.SummonerIcon),
+	rpc := &RPCData{
+		LargeImage: leagueMainImage(st, cfg),
 		LargeText:  "In Client",
-		SmallImage: GetLeagueLogoURL(),
+		SmallImage: leagueLogo(cfg),
 		SmallText:  constants.SmallText,
 		Details:    details,
 		State:      stateText,
 		Start:      st.ApplicationStartTime,
 	}
+	applyBadge(rpc, cfg.Display.Badge, cfg)
+	return rpc
 }
 
 // BuildInLobbyPresence builds RPC data for when the player is in a lobby
 func BuildInLobbyPresence(st *state.State, cfg *config.Config) *RPCData {
-	largeImage := GetProfileIconURL(st.SummonerIcon)
+	largeImage := leagueMainImage(st, cfg)
 	largeText := FormatGameModeName(st.GameMode)
 	smallImage := GetMapIconURL(st.MapID)
 	smallText := constants.SmallText
+	showsRank := false
 
 	// Rank known: swap the tooltip for the credit line, small image/text for
 	// the rank emblem/tier.
@@ -61,12 +64,14 @@ func BuildInLobbyPresence(st *state.State, cfg *config.Config) *RPCData {
 			largeText = constants.SmallText
 			smallImage = rankEmblemURL
 			smallText = rankText
+			showsRank = true
 		}
 	}
 
 	// BRAWL/League Classic force the classic icon regardless of rank.
 	if isForcedClassicIconMode(st.GameMode) {
-		smallImage = GetLeagueLogoURL()
+		smallImage = leagueLogo(cfg)
+		showsRank = false
 	}
 
 	details, lobbyState := renderPresenceText(cfg, template.ContextLobby, map[string]string{
@@ -75,7 +80,7 @@ func BuildInLobbyPresence(st *state.State, cfg *config.Config) *RPCData {
 		"max_players": strconv.Itoa(st.MaxPlayers),
 	})
 
-	return &RPCData{
+	rpc := &RPCData{
 		LargeImage: largeImage,
 		LargeText:  largeText,
 		SmallImage: smallImage,
@@ -84,11 +89,15 @@ func BuildInLobbyPresence(st *state.State, cfg *config.Config) *RPCData {
 		State:      lobbyState,
 		Start:      st.ApplicationStartTime,
 	}
+	if !showsRank {
+		applyBadge(rpc, cfg.Display.Badge, cfg)
+	}
+	return rpc
 }
 
 // BuildInCustomLobbyPresence builds RPC data for custom games and the practice tool.
 func BuildInCustomLobbyPresence(st *state.State, cfg *config.Config) *RPCData {
-	largeImage := GetProfileIconURL(st.SummonerIcon)
+	largeImage := leagueMainImage(st, cfg)
 	largeText := FormatGameModeName(st.GameMode)
 	smallImage := GetMapIconURL(st.MapID)
 	smallText := constants.SmallText
@@ -99,7 +108,7 @@ func BuildInCustomLobbyPresence(st *state.State, cfg *config.Config) *RPCData {
 		"max_players": strconv.Itoa(st.MaxPlayers),
 	})
 
-	return &RPCData{
+	rpc := &RPCData{
 		LargeImage: largeImage,
 		LargeText:  largeText,
 		SmallImage: smallImage,
@@ -108,14 +117,17 @@ func BuildInCustomLobbyPresence(st *state.State, cfg *config.Config) *RPCData {
 		State:      lobbyState,
 		Start:      st.ApplicationStartTime,
 	}
+	applyBadge(rpc, cfg.Display.Badge, cfg)
+	return rpc
 }
 
 // BuildInQueuePresence builds RPC data for when the player is in matchmaking queue
 func BuildInQueuePresence(st *state.State, cfg *config.Config) *RPCData {
-	largeImage := GetProfileIconURL(st.SummonerIcon)
+	largeImage := leagueMainImage(st, cfg)
 	largeText := FormatGameModeName(st.GameMode)
 	smallImage := GetMapIconURL(st.MapID)
 	smallText := constants.SmallText
+	showsRank := false
 
 	// Rank known: swap the tooltip for the credit line, small image/text for
 	// the rank emblem/tier.
@@ -125,19 +137,21 @@ func BuildInQueuePresence(st *state.State, cfg *config.Config) *RPCData {
 			largeText = constants.SmallText
 			smallImage = rankEmblemURL
 			smallText = rankText
+			showsRank = true
 		}
 	}
 
 	// BRAWL/League Classic force the classic icon regardless of rank.
 	if isForcedClassicIconMode(st.GameMode) {
-		smallImage = GetLeagueLogoURL()
+		smallImage = leagueLogo(cfg)
+		showsRank = false
 	}
 
 	details, queueState := renderPresenceText(cfg, template.ContextQueue, map[string]string{
 		"queue": queueDisplayName(st),
 	})
 
-	return &RPCData{
+	rpc := &RPCData{
 		LargeImage: largeImage,
 		LargeText:  largeText,
 		SmallImage: smallImage,
@@ -146,14 +160,19 @@ func BuildInQueuePresence(st *state.State, cfg *config.Config) *RPCData {
 		State:      queueState,
 		Start:      time.Now().Unix(), // Start timer from now for queue time
 	}
+	if !showsRank {
+		applyBadge(rpc, cfg.Display.Badge, cfg)
+	}
+	return rpc
 }
 
 // BuildInChampSelectPresence builds RPC data for champion selection phase
 func BuildInChampSelectPresence(st *state.State, cfg *config.Config) *RPCData {
-	largeImage := GetProfileIconURL(st.SummonerIcon)
+	largeImage := leagueMainImage(st, cfg)
 	largeText := FormatGameModeName(st.GameMode)
 	smallImage := GetMapIconURL(st.MapID)
 	smallText := constants.SmallText
+	showsRank := false
 
 	// Rank known: swap the tooltip for the credit line, small image/text for
 	// the rank emblem/tier.
@@ -163,12 +182,14 @@ func BuildInChampSelectPresence(st *state.State, cfg *config.Config) *RPCData {
 			largeText = constants.SmallText
 			smallImage = rankEmblemURL
 			smallText = rankText
+			showsRank = true
 		}
 	}
 
 	// BRAWL/League Classic force the classic icon regardless of rank.
 	if isForcedClassicIconMode(st.GameMode) {
-		smallImage = GetLeagueLogoURL()
+		smallImage = leagueLogo(cfg)
+		showsRank = false
 	}
 
 	details, stateText := renderPresenceText(cfg, template.ContextChampSelect, map[string]string{
@@ -176,7 +197,7 @@ func BuildInChampSelectPresence(st *state.State, cfg *config.Config) *RPCData {
 		"mode":  FormatGameModeName(st.GameMode),
 	})
 
-	return &RPCData{
+	rpc := &RPCData{
 		LargeImage: largeImage,
 		LargeText:  largeText,
 		SmallImage: smallImage,
@@ -185,6 +206,10 @@ func BuildInChampSelectPresence(st *state.State, cfg *config.Config) *RPCData {
 		State:      stateText,
 		Start:      time.Now().Unix(), // Start timer from now
 	}
+	if !showsRank {
+		applyBadge(rpc, cfg.Display.Badge, cfg)
+	}
+	return rpc
 }
 
 // BuildInGamePresence builds RPC data for when the player is in an active game
@@ -194,8 +219,9 @@ func BuildInGamePresence(st *state.State, cfg *config.Config) *RPCData {
 	largeText := FormatSkinName(st.ChampionName, st.SkinName, st.ChromaName)
 
 	// Small image: Rank emblem or League logo
-	smallImage := GetLeagueLogoURL()
+	smallImage := leagueLogo(cfg)
 	smallText := constants.SmallText
+	showsRank := false
 
 	// Show rank emblem if enabled. Unlike Lobby/Queue/ChampSelect, largeText
 	// stays the skin name here rather than swapping to the credit line.
@@ -204,11 +230,13 @@ func BuildInGamePresence(st *state.State, cfg *config.Config) *RPCData {
 		if rankEmblemURL != "" {
 			smallImage = rankEmblemURL
 			smallText = rankText
+			showsRank = true
 		}
 	}
 
 	if isForcedClassicIconMode(st.GameMode) {
-		smallImage = GetLeagueLogoURL()
+		smallImage = leagueLogo(cfg)
+		showsRank = false
 	}
 
 	// Mode-specific stat line, empty when stats are hidden. Arena and Swarm
@@ -239,7 +267,7 @@ func BuildInGamePresence(st *state.State, cfg *config.Config) *RPCData {
 		start = time.Now().Unix()
 	}
 
-	return &RPCData{
+	rpc := &RPCData{
 		LargeImage: largeImage,
 		LargeText:  largeText,
 		SmallImage: smallImage,
@@ -248,6 +276,10 @@ func BuildInGamePresence(st *state.State, cfg *config.Config) *RPCData {
 		State:      gameState,
 		Start:      start,
 	}
+	if !showsRank {
+		applyBadge(rpc, cfg.Display.Badge, cfg)
+	}
+	return rpc
 }
 
 // BuildSpectatingPresence builds RPC data for when the player is spectating
@@ -276,29 +308,33 @@ func BuildSpectatingPresence(st *state.State, cfg *config.Config) *RPCData {
 		details = "League of Legends"
 	}
 
-	return &RPCData{
+	rpc := &RPCData{
 		LargeImage: largeImage,
 		LargeText:  "Spectating",
-		SmallImage: GetLeagueLogoURL(),
+		SmallImage: leagueLogo(cfg),
 		SmallText:  constants.SmallText,
 		Details:    details,
 		State:      stateText,
 		Start:      start,
 	}
+	applyBadge(rpc, cfg.Display.Badge, cfg)
+	return rpc
 }
 
 // BuildLaunchingPresence builds the "launching" placeholder, with a
 // randomly picked animated skin as its large image on every call.
-func BuildLaunchingPresence(start int64) *RPCData {
-	return &RPCData{
+func BuildLaunchingPresence(start int64, cfg *config.Config) *RPCData {
+	rpc := &RPCData{
 		LargeImage: GetLaunchingPlaceholderImageURL(),
 		LargeText:  "LeagueRPC",
-		SmallImage: GetLeagueLogoURL(),
+		SmallImage: leagueLogo(cfg),
 		SmallText:  constants.SmallText,
 		Details:    "Launching League...",
 		State:      "LeagueRPC",
 		Start:      start,
 	}
+	applyBadge(rpc, cfg.Display.Badge, cfg)
+	return rpc
 }
 
 // isForcedClassicIconMode reports whether gameMode forces the classic icon

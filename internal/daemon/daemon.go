@@ -246,7 +246,7 @@ func (d *Daemon) presenceLoop(ctx context.Context) {
 		if !d.discord.Connected() {
 			return
 		}
-		d.updater.UpdatePlaceholder(discord.BuildLaunchingPresence(placeholderStart))
+		d.updater.UpdatePlaceholder(discord.BuildLaunchingPresence(placeholderStart, d.config()))
 	}
 
 	// The live game poller runs in one of two modes while mode == modeConnected:

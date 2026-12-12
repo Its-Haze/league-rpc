@@ -4,12 +4,15 @@ import type { Config } from "../../bindings/github.com/its-haze/league-rpc/inter
 // for defaults (internal/config.DefaultConfig() is), just a fixture shape.
 export function DefaultConfig(): Config {
   return {
-    schema_version: 3,
+    schema_version: 4,
     discord_app_id: "1194034071588851783",
     theme: "system",
     onboarding_complete: false,
     display: {
       default: { show_rank: true, show_stats: true },
+      main_image: { source: "summoner_icon", url: "" },
+      badge: { source: "auto", url: "" },
+      logo_style: "classic",
     },
     presence: {
       show_emojis: true,
@@ -30,12 +33,13 @@ export function DefaultConfig(): Config {
     },
     tft: {
       enabled: true,
-      show_tactician: true,
       show_rank: true,
       show_stats: true,
       show_emojis: true,
       show_in_client: true,
       discord_app_id: "1581373877542588637",
+      main_image: { source: "tactician", url: "" },
+      badge: { source: "auto", url: "" },
     },
     behavior: {
       launch_at_startup: false,

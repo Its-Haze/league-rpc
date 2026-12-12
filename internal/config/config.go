@@ -9,7 +9,7 @@ import (
 )
 
 // CurrentSchemaVersion is the version stamped on every config the app writes.
-const CurrentSchemaVersion = 3
+const CurrentSchemaVersion = 4
 
 // Config is the versioned settings tree. It is persisted as JSON and edited
 // through the GUI; nothing reads settings from CLI flags.
@@ -28,7 +28,10 @@ type Config struct {
 
 // DisplayConfig holds what presence shows.
 type DisplayConfig struct {
-	Default DisplayDefaults `json:"default"`
+	Default   DisplayDefaults `json:"default"`
+	MainImage ImageChoice     `json:"main_image"` // outside matches; a match shows the champion
+	Badge     ImageChoice     `json:"badge"`      // the corner image, unless a rank emblem takes it
+	LogoStyle string          `json:"logo_style"` // classic | modern
 }
 
 // DisplayDefaults is the global on/off state for the two display toggles.
@@ -47,15 +50,17 @@ type PresenceConfig struct {
 // TFTConfig holds what presence shows for Teamfight Tactics, separately from
 // League. Its text lives in Presence.Templates under the tft-* contexts.
 type TFTConfig struct {
-	Enabled       bool `json:"enabled"`        // show the TFT client on Discord at all
-	ShowTactician bool `json:"show_tactician"` // equipped tactician as the large image
-	ShowRank      bool `json:"show_rank"`      // rank emblem
-	ShowStats     bool `json:"show_stats"`     // health and placement
-	ShowEmojis    bool `json:"show_emojis"`    // online/away emoji
-	ShowInClient  bool `json:"show_in_client"` // presence while idle in the TFT client
+	Enabled      bool `json:"enabled"`        // show the TFT client on Discord at all
+	ShowRank     bool `json:"show_rank"`      // rank emblem
+	ShowStats    bool `json:"show_stats"`     // health and placement
+	ShowEmojis   bool `json:"show_emojis"`    // online/away emoji
+	ShowInClient bool `json:"show_in_client"` // presence while idle in the TFT client
 
 	// DiscordAppID is the application TFT shows under. Empty means League's.
 	DiscordAppID string `json:"discord_app_id"`
+
+	MainImage ImageChoice `json:"main_image"` // a custom one gives way to the tactician in a match
+	Badge     ImageChoice `json:"badge"`      // the corner image, unless a rank emblem takes it
 }
 
 // TFTAppID returns the Discord application Teamfight Tactics shows under.
@@ -69,13 +74,14 @@ func (c *Config) TFTAppID() string {
 // defaultTFTConfig turns everything on.
 func defaultTFTConfig() TFTConfig {
 	return TFTConfig{
-		Enabled:       true,
-		ShowTactician: true,
-		ShowRank:      true,
-		ShowStats:     true,
-		ShowEmojis:    true,
-		ShowInClient:  true,
-		DiscordAppID:  constants.DiscordAppIDTFT,
+		Enabled:      true,
+		ShowRank:     true,
+		ShowStats:    true,
+		ShowEmojis:   true,
+		ShowInClient: true,
+		DiscordAppID: constants.DiscordAppIDTFT,
+		MainImage:    ImageChoice{Source: ImageTactician},
+		Badge:        ImageChoice{Source: ImageAuto},
 	}
 }
 
@@ -108,7 +114,10 @@ func DefaultConfig() *Config {
 		Theme:              ThemeSystem,
 		OnboardingComplete: false,
 		Display: DisplayConfig{
-			Default: DisplayDefaults{ShowRank: true, ShowStats: true},
+			Default:   DisplayDefaults{ShowRank: true, ShowStats: true},
+			MainImage: ImageChoice{Source: ImageSummonerIcon},
+			Badge:     ImageChoice{Source: ImageAuto},
+			LogoStyle: LogoClassic,
 		},
 		Presence: PresenceConfig{
 			ShowEmojis:   true,
@@ -182,6 +191,14 @@ func (c *Config) Validate() error {
 	if !validTheme(c.Theme) {
 		errs = append(errs, fmt.Errorf("theme must be one of %q, %q, %q", ThemeSystem, ThemeLight, ThemeDark))
 	}
+	for _, s := range c.imageSettings() {
+		if err := s.validate(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if c.Display.LogoStyle != LogoClassic && c.Display.LogoStyle != LogoModern {
+		errs = append(errs, fmt.Errorf("logo_style must be one of %q, %q", LogoClassic, LogoModern))
+	}
 	if !validCloseAction(c.Behavior.CloseAction) {
 		errs = append(errs, fmt.Errorf("close_action must be one of %q, %q, %q", CloseAsk, CloseTray, CloseQuit))
 	}
@@ -205,6 +222,16 @@ func (c *Config) clamp() {
 	}
 	if !validTheme(c.Theme) {
 		c.Theme = def.Theme
+	}
+	// A config written before these existed has them blank, so this also fills
+	// in their defaults.
+	for _, s := range c.imageSettings() {
+		if s.validate() != nil {
+			s.choice.Source = s.sources[0]
+		}
+	}
+	if c.Display.LogoStyle != LogoModern {
+		c.Display.LogoStyle = LogoClassic
 	}
 	// Also the upgrade path: a config written before this field existed has it
 	// empty and lands on the default rather than failing to load.

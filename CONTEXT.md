@@ -30,6 +30,10 @@ _Avoid_: League client, LCU, launcher
 The Discord-side app a presence shows under, which gives the profile its bold name. League and the `TFT client` can each have their own; a blank one for TFT means League's.
 _Avoid_: app name, client ID
 
+**Main image** and **Corner image**:
+The two images on a presence, as users know them. Discord calls them the large and small image. Each game has its own setting for both. In a match, League always shows the champion and TFT shows the tactician instead of a custom image. A rank emblem takes the corner image's place. The config key for the corner image is `badge`.
+_Avoid_: picture, badge, large image, small image (in anything users read)
+
 **Tactician**:
 The Little Legend, chibi or unbound champion a TFT player has equipped, shown as the large image. Riot's data and our older field names call it a companion.
 _Avoid_: pet, avatar

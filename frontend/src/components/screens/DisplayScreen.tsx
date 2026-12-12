@@ -3,9 +3,16 @@ import type { TemplatePair } from "../../../bindings/github.com/its-haze/league-
 import { useDefaultConfig } from "../../hooks/useDefaultConfig";
 import { useSettings } from "../../hooks/useSettings";
 import { withShowEmojis, withShowInClient, withShowRank, withShowStats } from "../../lib/displayPatch";
+import { LEAGUE_IMAGES } from "../../lib/presenceImages";
 import { PRESENCE_CONTEXT_LABELS, PRESENCE_CONTEXTS } from "../../lib/presenceContexts";
-import { Field, SettingsCard, Tabs, Toggle } from "../ui";
+import { Field, Select, SettingsCard, Tabs, Toggle } from "../ui";
+import { ImagesCard } from "./display/ImagesCard";
 import { TemplateEditor } from "./display/TemplateEditor";
+
+const LOGO_STYLES = [
+  { value: "classic", label: "Classic" },
+  { value: "modern", label: "Modern" },
+];
 
 // The Display section: global toggles, and one tab per presence context so
 // the four text editors don't all show at once.
@@ -21,6 +28,10 @@ export function DisplayScreen() {
     void applyPatch({
       presence: { ...cfg!.presence, templates: { ...cfg!.presence.templates, [ctx]: next } },
     });
+  }
+
+  function setLogoStyle(logo_style: string) {
+    void applyPatch({ display: { ...cfg!.display, logo_style } });
   }
 
   return (
@@ -91,6 +102,23 @@ export function DisplayScreen() {
         </Field>
       </SettingsCard>
 
+      <ImagesCard cfg={cfg} images={LEAGUE_IMAGES} applyPatch={applyPatch}>
+        <Field
+          id="logo-style"
+          label="League logo style"
+          hint="Anywhere the League logo shows, on the TFT page too"
+          onReset={defaults ? () => setLogoStyle(defaults.display.logo_style) : undefined}
+          isDefault={!defaults || cfg.display.logo_style === defaults.display.logo_style}
+        >
+          <Select
+            value={cfg.display.logo_style}
+            onValueChange={setLogoStyle}
+            options={LOGO_STYLES}
+            aria-label="League logo style"
+          />
+        </Field>
+      </ImagesCard>
+
       <SettingsCard
         icon={MessageSquareText}
         title="Presence text"
@@ -108,9 +136,7 @@ export function DisplayScreen() {
                   ctx={ctx}
                   value={pair}
                   onChange={(next) => setTemplate(ctx, next)}
-                  showRank={cfg.display.default.show_rank}
-                  showStats={cfg.display.default.show_stats}
-                  showEmojis={cfg.presence.show_emojis}
+                  cfg={cfg}
                   defaultValue={defaults?.presence.templates?.[ctx]}
                 />
               ),

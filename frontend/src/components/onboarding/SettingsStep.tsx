@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { GetDisplayPreview } from "../../../bindings/github.com/its-haze/league-rpc/cmd/league-rpc-gui/guiservice";
+import type { DisplayPreview } from "../../../bindings/github.com/its-haze/league-rpc/internal/app/models";
 import type { Config } from "../../../bindings/github.com/its-haze/league-rpc/internal/config/models";
-import { usePreviewAssets } from "../../hooks/usePreviewAssets";
 import { withShowEmojis, withShowRank, withShowStats } from "../../lib/displayPatch";
 import { DiscordPresenceCard } from "../DiscordPresenceCard";
 import { Field, Toggle } from "../ui";
@@ -11,12 +11,8 @@ export interface SettingsStepProps {
   applyPatch: (patch: Partial<Config>) => Promise<void>;
 }
 
-interface PreviewText {
-  details: string;
-  state: string;
-}
-
-const EMPTY_PREVIEW: PreviewText = { details: "", state: "" };
+// Blank lines render as the built-in defaults.
+const BLANK = { details: "", state: "" };
 
 // Fixed elapsed baseline for the in-game demo card, so it reads as a match
 // already in progress rather than one that just started.
@@ -24,40 +20,37 @@ const DEMO_ELAPSED_SECONDS = 14 * 60 + 32;
 
 // Onboarding's settings screen. Two preview cards, not one: rank and stats
 export function SettingsStep({ cfg, applyPatch }: SettingsStepProps) {
-  const assets = usePreviewAssets();
   const showRank = cfg.display.default.show_rank;
   const showStats = cfg.display.default.show_stats;
   const showEmojis = cfg.presence.show_emojis;
-  const inGameTemplate = cfg.presence.templates?.["in-game"] ?? { details: "", state: "" };
-  const inClientTemplate = cfg.presence.templates?.["in-client"] ?? { details: "", state: "" };
   const [startUnixSeconds] = useState(() => Math.floor(Date.now() / 1000) - DEMO_ELAPSED_SECONDS);
 
-  const [inGamePreview, setInGamePreview] = useState<PreviewText>(EMPTY_PREVIEW);
-  const [inClientPreview, setInClientPreview] = useState<PreviewText>(EMPTY_PREVIEW);
+  const [inGamePreview, setInGamePreview] = useState<DisplayPreview | null>(null);
+  const [inClientPreview, setInClientPreview] = useState<DisplayPreview | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    GetDisplayPreview("in-game", inGameTemplate, showStats, showEmojis, true)
+    GetDisplayPreview("in-game", cfg.presence.templates?.["in-game"] ?? BLANK, cfg)
       .then((p) => {
-        if (!cancelled) setInGamePreview({ details: p.details, state: p.state });
+        if (!cancelled) setInGamePreview(p);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [inGameTemplate, showStats, showEmojis]);
+  }, [cfg]);
 
   useEffect(() => {
     let cancelled = false;
-    GetDisplayPreview("in-client", inClientTemplate, showStats, showEmojis, true)
+    GetDisplayPreview("in-client", cfg.presence.templates?.["in-client"] ?? BLANK, cfg)
       .then((p) => {
-        if (!cancelled) setInClientPreview({ details: p.details, state: p.state });
+        if (!cancelled) setInClientPreview(p);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [inClientTemplate, showStats, showEmojis]);
+  }, [cfg]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -98,20 +91,20 @@ export function SettingsStep({ cfg, applyPatch }: SettingsStepProps) {
         <div className="flex flex-col gap-2">
           <span className="text-muted text-xs font-semibold tracking-wide uppercase">In game</span>
           <DiscordPresenceCard
-            details={inGamePreview.details}
-            state={inGamePreview.state}
-            largeImage={assets?.champion_skin_url}
-            smallImage={showRank ? assets?.rank_emblem_url : assets?.league_logo_url}
+            details={inGamePreview?.details ?? ""}
+            state={inGamePreview?.state ?? ""}
+            largeImage={inGamePreview?.large_image}
+            smallImage={inGamePreview?.small_image}
             startUnixSeconds={startUnixSeconds}
           />
         </div>
         <div className="flex flex-col gap-2">
           <span className="text-muted text-xs font-semibold tracking-wide uppercase">In client</span>
           <DiscordPresenceCard
-            details={inClientPreview.details}
-            state={inClientPreview.state}
-            largeImage={assets?.profile_icon_url}
-            smallImage={assets?.league_logo_url}
+            details={inClientPreview?.details ?? ""}
+            state={inClientPreview?.state ?? ""}
+            largeImage={inClientPreview?.large_image}
+            smallImage={inClientPreview?.small_image}
           />
         </div>
       </div>

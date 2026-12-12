@@ -118,7 +118,8 @@ func TestLoad_V1SeedsTFTFromTheSharedSettings(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	want := TFTConfig{Enabled: true, ShowTactician: true, ShowRank: false, ShowStats: true, ShowEmojis: false, ShowInClient: true}
+	want := defaultTFTConfig()
+	want.ShowRank, want.ShowEmojis, want.DiscordAppID = false, false, ""
 	if got.TFT != want {
 		t.Errorf("TFT = %+v, want %+v", got.TFT, want)
 	}

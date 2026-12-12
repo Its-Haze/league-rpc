@@ -89,6 +89,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
           "Help page, Open logs folder. Copy diagnostics is faster and grabs everything I'd ask you for anyway.",
       },
       {
+        question: "Can I change the images Discord shows?",
+        answer:
+          "Yes, under Discord images on the Display page, and on the TFT page for Teamfight Tactics. Use the League logo, or paste a link to your own image or GIF. It has to be a link because Discord doesn't take files from your PC. In game, the main image is still your champion or tactician.",
+      },
+      {
         question: "Can I change the app name Discord shows?",
         answer:
           "Advanced page for League, TFT page for Teamfight Tactics. Presets switch between the Discord applications this ships with, Custom takes your own App ID. The bold name comes from the application, the lines under it from Display.",

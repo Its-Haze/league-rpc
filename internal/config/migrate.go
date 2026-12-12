@@ -16,6 +16,7 @@ type migrationStep func(raw []byte) ([]byte, error)
 var migrations = map[int]migrationStep{
 	1: splitOutTFT,
 	2: splitOutTFTApp,
+	3: tacticianToggleToImage,
 }
 
 // splitOutTFT gives TFT its own settings, seeded from the shared ones it used
@@ -84,6 +85,25 @@ func splitOutTFTApp(raw []byte) ([]byte, error) {
 	}
 
 	tree["schema_version"] = 3
+	return json.Marshal(tree)
+}
+
+// tacticianToggleToImage turns the old "show tactician" switch into the choice
+// of TFT main image. Every other image setting starts at its default.
+func tacticianToggleToImage(raw []byte) ([]byte, error) {
+	var tree map[string]any
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		return nil, fmt.Errorf("reading the v3 config: %w", err)
+	}
+
+	if tft := child(tree, "tft"); tft != nil {
+		if shown, ok := tft["show_tactician"].(bool); ok && !shown {
+			tft["main_image"] = map[string]any{"source": ImageTFTLogo}
+		}
+		delete(tft, "show_tactician")
+	}
+
+	tree["schema_version"] = 4
 	return json.Marshal(tree)
 }
 

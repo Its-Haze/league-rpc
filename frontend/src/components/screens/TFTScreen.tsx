@@ -5,13 +5,16 @@ import { useDiscordAppName } from "../../hooks/useDiscordAppName";
 import { useTFTPresets } from "../../hooks/usePresets";
 import { useSettings } from "../../hooks/useSettings";
 import { withTFT } from "../../lib/displayPatch";
+import { TFT_IMAGES } from "../../lib/presenceImages";
 import { PRESENCE_CONTEXT_LABELS, TFT_CONTEXTS } from "../../lib/presenceContexts";
 import { DiscordAppPicker } from "../DiscordAppPicker";
 import { Field, SettingsCard, Tabs, Toggle } from "../ui";
+import { ImagesCard } from "./display/ImagesCard";
 import { TemplateEditor } from "./display/TemplateEditor";
 
-const TOGGLES: { key: Exclude<keyof TFTConfig, "discord_app_id">; label: string; hint: string }[] = [
-  { key: "show_tactician", label: "Show tactician", hint: "Your equipped tactician as the big picture, updated when you swap" },
+type TFTToggle = { [K in keyof TFTConfig]: TFTConfig[K] extends boolean ? K : never }[keyof TFTConfig];
+
+const TOGGLES: { key: TFTToggle; label: string; hint: string }[] = [
   { key: "show_rank", label: "Show rank", hint: "Rank emblem. The TFT client doesn't share LP" },
   { key: "show_stats", label: "Show stats", hint: "Health and placement, updated when each fight starts" },
   { key: "show_emojis", label: "Show status emojis", hint: "Online/away indicator" },
@@ -85,6 +88,8 @@ export function TFTScreen() {
             ))}
           </SettingsCard>
 
+          <ImagesCard cfg={cfg} images={TFT_IMAGES} applyPatch={applyPatch} />
+
           <SettingsCard
             icon={AppWindow}
             title="Discord application"
@@ -121,10 +126,7 @@ export function TFTScreen() {
                     ctx={ctx}
                     value={cfg.presence.templates?.[ctx] ?? { details: "", state: "" }}
                     onChange={(next) => setTemplate(ctx, next)}
-                    showRank={tft.show_rank}
-                    showStats={tft.show_stats}
-                    showEmojis={tft.show_emojis}
-                    showTactician={tft.show_tactician}
+                    cfg={cfg}
                     defaultValue={defaults?.presence.templates?.[ctx]}
                   />
                 ),

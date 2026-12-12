@@ -27,21 +27,30 @@ func BuildTFTPresence(st *state.State, cfg *config.Config) *RPCData {
 	rpc := &RPCData{
 		LargeImage: GetMapIconURL(types.MapTFT),
 		LargeText:  tftName,
-		SmallImage: GetLeagueLogoURL(),
+		SmallImage: leagueLogo(cfg),
 		SmallText:  constants.SmallText,
 		Start:      start,
 	}
 
 	tactician := ""
-	if cfg.TFT.ShowTactician && st.TFTCompanionIcon != "" {
+	choice := cfg.TFT.MainImage
+	if choice.Source != config.ImageTFTLogo && st.TFTCompanionIcon != "" {
 		tactician = st.TFTCompanionName
 		rpc.LargeImage = st.TFTCompanionIcon
 		rpc.LargeText = st.TFTCompanionName
 		rpc.SmallImage = GetMapIconURL(types.MapTFT)
 	}
+	// A match shows the tactician, the way League shows the champion.
+	if choice.Source == config.ImageCustom && (ctx != template.ContextTFTInGame || tactician == "") {
+		rpc.LargeImage = choice.URL
+		rpc.LargeText = tftName
+		rpc.SmallImage = GetMapIconURL(types.MapTFT)
+	}
 	if cfg.TFT.ShowRank && ctx != template.ContextTFTInClient && tftRankApplies(st) {
 		rpc.SmallImage = GetRankEmblemURL(st.TFTRank.Tier)
 		rpc.SmallText = st.TFTRank.String()
+	} else {
+		applyBadge(rpc, cfg.TFT.Badge, cfg)
 	}
 
 	emoji := ""

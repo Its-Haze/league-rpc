@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/its-haze/league-rpc/internal/config"
 	"github.com/its-haze/league-rpc/internal/discord"
@@ -13,7 +14,6 @@ import (
 	"github.com/its-haze/league-rpc/internal/presence/template"
 	"github.com/its-haze/league-rpc/internal/state"
 	"github.com/its-haze/league-rpc/internal/version"
-	"github.com/its-haze/league-rpc/pkg/types"
 )
 
 // Pauser is the runtime pause control the daemon exposes. Kept as a local
@@ -61,6 +61,12 @@ type AppNameLookup interface {
 	Name(ctx context.Context, appID string) (string, error)
 }
 
+// ImageChecker checks a custom image link before it is saved. Its error and
+// warning are both shown to the user.
+type ImageChecker interface {
+	Check(ctx context.Context, link string) (warning string, err error)
+}
+
 // App exposes the settings surface to the frontend. Everything runtime-visible
 // goes through the config.Store it holds; the daemon reads the same store.
 type App struct {
@@ -70,6 +76,7 @@ type App struct {
 	status    *statusBridge
 	updater   AppUpdater
 	appLookup AppNameLookup
+	images    ImageChecker
 
 	logs       *logging.Ring
 	logDir     string
@@ -94,6 +101,11 @@ func WithUpdater(u AppUpdater) Option {
 // WithAppNameLookup wires the Discord Application ID name lookup.
 func WithAppNameLookup(l AppNameLookup) Option {
 	return func(a *App) { a.appLookup = l }
+}
+
+// WithImageChecker wires the custom image link check.
+func WithImageChecker(c ImageChecker) Option {
+	return func(a *App) { a.images = c }
 }
 
 // New builds an App over store and the daemon's pause control.
@@ -237,6 +249,26 @@ func (a *App) GetApplicationName(ctx context.Context, appID string) (string, err
 	return a.appLookup.Name(ctx, appID)
 }
 
+// ImageLinkCheck is the verdict on a custom image link, in text for the user.
+// No problem means it can be used; a warning means it may not last.
+type ImageLinkCheck struct {
+	Problem string `json:"problem"`
+	Warning string `json:"warning"`
+}
+
+// CheckImageLink reports whether link is an image Discord can show.
+func (a *App) CheckImageLink(ctx context.Context, link string) ImageLinkCheck {
+	if a.images == nil {
+		return ImageLinkCheck{Problem: "Image links can't be checked right now."}
+	}
+	warning, err := a.images.Check(ctx, link)
+	if err != nil {
+		problem := err.Error()
+		return ImageLinkCheck{Problem: strings.ToUpper(problem[:1]) + problem[1:] + "."}
+	}
+	return ImageLinkCheck{Warning: warning}
+}
+
 // ConfigBounds is the min/max the Advanced screen clamps its numeric fields
 // to, read from config so the UI can't drift from what Validate() accepts.
 type ConfigBounds struct {
@@ -300,54 +332,46 @@ func (a *App) RenderTemplatePreview(ctx string, tmpl config.TemplatePair, sample
 	return renderTemplatePair(tctx, tmpl, sample), nil
 }
 
-// GetDisplayPreview renders ctx's template against sample data with the
-func (a *App) GetDisplayPreview(ctx string, tmpl config.TemplatePair, showStats, showEmojis, showTactician bool) (TemplatePreview, error) {
+// DisplayPreview is one presence context as Discord would show it under cfg,
+// against sample data.
+type DisplayPreview struct {
+	TemplatePreview
+	LargeImage string `json:"large_image"`
+	SmallImage string `json:"small_image"`
+}
+
+// GetDisplayPreview renders tmpl for ctx with the toggles and images in cfg,
+// which doesn't have to be saved yet.
+func (a *App) GetDisplayPreview(ctx string, tmpl config.TemplatePair, cfg config.Config) (DisplayPreview, error) {
 	tctx := template.Context(ctx)
 	if !template.IsContext(tctx) {
-		return TemplatePreview{}, fmt.Errorf("unknown presence context %q", ctx)
+		return DisplayPreview{}, fmt.Errorf("unknown presence context %q", ctx)
+	}
+
+	st := previewState(tctx)
+	showStats, showEmojis := cfg.Display.Default.ShowStats, cfg.Presence.ShowEmojis
+	if st.TFTClient {
+		showStats, showEmojis = cfg.TFT.ShowStats, cfg.TFT.ShowEmojis
 	}
 	sample := template.SampleData(tctx)
 	if !showStats {
 		sample["stats"], sample["health"], sample["placement"] = "", "", ""
 	}
-	if !showTactician {
-		sample["tactician"] = ""
-	}
 	if !showEmojis {
 		sample["emoji"] = ""
 	}
-	return renderTemplatePair(tctx, tmpl, sample), nil
-}
-
-// PreviewAssets are static sample image URLs the Display screen's live
-// preview uses to approximate a real presence card.
-type PreviewAssets struct {
-	ChampionSkinURL string `json:"champion_skin_url"`
-	TFTCompanionURL string `json:"tft_companion_url"`
-	TFTIconURL      string `json:"tft_icon_url"`
-	RankEmblemURL   string `json:"rank_emblem_url"`
-	LeagueLogoURL   string `json:"league_logo_url"`
-	ProfileIconURL  string `json:"profile_icon_url"`
-	MapIconURL      string `json:"map_icon_url"`
-}
-
-// Giftwrapped Poro (Snowdown 2013), used as the sample profile icon below.
-const previewProfileIconID = 588
-
-// Ossia, the default starter Little Legend, used as the sample TFT companion below.
-const previewTFTCompanionIconPath = "loot/companions/akalidragon/loot_akalidragon_ossia_tier1.png"
-
-// GetPreviewAssets returns those sample image URLs.
-func (a *App) GetPreviewAssets() PreviewAssets {
-	return PreviewAssets{
-		ChampionSkinURL: discord.GetChampionSkinURL("Chogath", 1),
-		TFTCompanionURL: discord.GetTFTCompanionURL(previewTFTCompanionIconPath),
-		TFTIconURL:      discord.GetMapIconURL(types.MapTFT),
-		RankEmblemURL:   discord.GetRankEmblemURL(types.TierGold),
-		LeagueLogoURL:   discord.GetLeagueLogoURL(),
-		ProfileIconURL:  discord.GetProfileIconURL(previewProfileIconID),
-		MapIconURL:      discord.GetMapIconURL(types.MapSummonersRift),
+	if cfg.TFT.MainImage.Source == config.ImageTFTLogo {
+		sample["tactician"] = ""
 	}
+
+	// The images come from the code that builds real presences, so the preview
+	// can't disagree with Discord.
+	rpc := discord.MapStateToPresence(st, &cfg)
+	return DisplayPreview{
+		TemplatePreview: renderTemplatePair(tctx, tmpl, sample),
+		LargeImage:      rpc.LargeImage,
+		SmallImage:      rpc.SmallImage,
+	}, nil
 }
 
 // renderTemplatePair renders tmpl for tctx against sample and collects any

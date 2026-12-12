@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/its-haze/league-rpc/internal/config"
+	"github.com/its-haze/league-rpc/internal/presence/template"
 	"github.com/its-haze/league-rpc/internal/version"
 )
 
@@ -222,7 +223,7 @@ func TestApp_RenderTemplatePreview_EmptyMapUsesSampleData(t *testing.T) {
 func TestApp_GetDisplayPreview_ShowsStatsWhenEnabled(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
 
-	got, err := a.GetDisplayPreview("in-game", config.TemplatePair{}, true, true, true)
+	got, err := a.GetDisplayPreview("in-game", config.TemplatePair{}, *config.DefaultConfig())
 	if err != nil {
 		t.Fatalf("GetDisplayPreview: %v", err)
 	}
@@ -234,7 +235,9 @@ func TestApp_GetDisplayPreview_ShowsStatsWhenEnabled(t *testing.T) {
 func TestApp_GetDisplayPreview_HidesStatsWhenDisabled(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
 
-	got, err := a.GetDisplayPreview("in-game", config.TemplatePair{}, false, true, true)
+	cfg := *config.DefaultConfig()
+	cfg.Display.Default.ShowStats = false
+	got, err := a.GetDisplayPreview("in-game", config.TemplatePair{}, cfg)
 	if err != nil {
 		t.Fatalf("GetDisplayPreview: %v", err)
 	}
@@ -246,7 +249,9 @@ func TestApp_GetDisplayPreview_HidesStatsWhenDisabled(t *testing.T) {
 func TestApp_GetDisplayPreview_HidesEmojiWhenDisabled(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
 
-	got, err := a.GetDisplayPreview("in-client", config.TemplatePair{}, true, false, true)
+	cfg := *config.DefaultConfig()
+	cfg.Presence.ShowEmojis = false
+	got, err := a.GetDisplayPreview("in-client", config.TemplatePair{}, cfg)
 	if err != nil {
 		t.Fatalf("GetDisplayPreview: %v", err)
 	}
@@ -257,17 +262,31 @@ func TestApp_GetDisplayPreview_HidesEmojiWhenDisabled(t *testing.T) {
 
 func TestApp_GetDisplayPreview_RejectsUnknownContext(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
-	if _, err := a.GetDisplayPreview("bogus", config.TemplatePair{}, true, true, true); err == nil {
+	if _, err := a.GetDisplayPreview("bogus", config.TemplatePair{}, *config.DefaultConfig()); err == nil {
 		t.Fatal("accepted an unknown presence context")
 	}
 }
 
-func TestApp_GetPreviewAssets_ReturnsNonEmptyURLs(t *testing.T) {
+func TestApp_GetDisplayPreview_ImagesFollowTheSettings(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
+	const own = "https://example.com/cat.gif"
 
-	got := a.GetPreviewAssets()
-	if got.ChampionSkinURL == "" || got.TFTCompanionURL == "" || got.TFTIconURL == "" || got.RankEmblemURL == "" || got.LeagueLogoURL == "" {
-		t.Fatalf("GetPreviewAssets() = %+v, want every URL populated", got)
+	for _, ctx := range template.Contexts() {
+		cfg := *config.DefaultConfig()
+		got, err := a.GetDisplayPreview(string(ctx), config.TemplatePair{}, cfg)
+		if err != nil || got.LargeImage == "" || got.SmallImage == "" {
+			t.Errorf("%s: default preview = %+v, %v", ctx, got, err)
+		}
+
+		cfg.Display.Default.ShowRank, cfg.TFT.ShowRank = false, false
+		cfg.Display.MainImage = config.ImageChoice{Source: config.ImageCustom, URL: own}
+		cfg.TFT.MainImage = cfg.Display.MainImage
+		cfg.Display.Badge.Source, cfg.TFT.Badge.Source = config.ImageHidden, config.ImageHidden
+		got, _ = a.GetDisplayPreview(string(ctx), config.TemplatePair{}, cfg)
+		inMatch := ctx == template.ContextInGame || ctx == template.ContextSpectating || ctx == template.ContextTFTInGame
+		if (got.LargeImage == own) == inMatch || got.SmallImage != "" {
+			t.Errorf("%s: custom preview = %q / %q", ctx, got.LargeImage, got.SmallImage)
+		}
 	}
 }
 
@@ -371,11 +390,39 @@ func TestApp_GetDisplayPreview_HonorsTFTToggles(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
 	tmpl := config.TemplatePair{Details: "{queue} - {tactician}", State: "{stats} {health} {placement}"}
 
-	got, err := a.GetDisplayPreview("tft-in-game", tmpl, false, true, false)
+	cfg := *config.DefaultConfig()
+	cfg.TFT.ShowStats, cfg.TFT.MainImage.Source = false, config.ImageTFTLogo
+	got, err := a.GetDisplayPreview("tft-in-game", tmpl, cfg)
 	if err != nil {
 		t.Fatalf("GetDisplayPreview: %v", err)
 	}
 	if got.Details != "Teamfight Tactics (Ranked)" || got.State != "" {
 		t.Errorf("preview = %q / %q, want the tactician and stats gone", got.Details, got.State)
+	}
+}
+
+type fakeImageChecker struct {
+	warning string
+	err     error
+}
+
+func (f fakeImageChecker) Check(context.Context, string) (string, error) { return f.warning, f.err }
+
+func TestApp_CheckImageLink(t *testing.T) {
+	store := config.NewStore(config.DefaultConfig())
+	for _, tt := range []struct {
+		checker fakeImageChecker
+		want    ImageLinkCheck
+	}{
+		{fakeImageChecker{}, ImageLinkCheck{}},
+		{fakeImageChecker{warning: "Slow."}, ImageLinkCheck{Warning: "Slow."}},
+		{fakeImageChecker{err: errors.New("that isn't an image")}, ImageLinkCheck{Problem: "That isn't an image."}},
+	} {
+		if got := New(store, &fakePauser{}, WithImageChecker(tt.checker)).CheckImageLink(t.Context(), "x"); got != tt.want {
+			t.Errorf("CheckImageLink = %+v, want %+v", got, tt.want)
+		}
+	}
+	if New(store, &fakePauser{}).CheckImageLink(t.Context(), "x").Problem == "" {
+		t.Error("an unwired checker approved a link")
 	}
 }
