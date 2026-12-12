@@ -3,6 +3,7 @@ package lcu
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sync/atomic"
 
 	lcu "github.com/its-haze/lcu-gopher"
@@ -25,7 +26,18 @@ type Client struct {
 	logger   zerolog.Logger
 	liveGame GameModeFetcher
 
+	// getFn stands in for lcu.Get so tests can serve LCU responses.
+	getFn func(path string) (*http.Response, error)
+
 	connected atomic.Bool
+}
+
+// get issues a GET against the League Client, or the test stand-in.
+func (c *Client) get(path string) (*http.Response, error) {
+	if c.getFn != nil {
+		return c.getFn(path)
+	}
+	return c.lcu.Get(path)
 }
 
 // NewClient creates a new LCU client wrapper. liveGame recovers gameMode

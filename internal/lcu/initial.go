@@ -50,14 +50,8 @@ func (c *Client) gatherInitialData() error {
 		c.logger.Warn().Err(err).Msg("Failed to fetch gameflow phase")
 	}
 
-	// /lol-lobby/v2/lobby only exists for a party lobby; fall back to the
-	// gameflow metadata endpoint, then to Live Client Data, when it 404s.
-	if err := c.fetchLobbyInfo(); err != nil {
-		c.logger.Debug().Err(err).Msg("No party lobby, trying gameflow metadata")
-		if err := c.fetchLobbyFromGameflowMetadata(); err != nil {
-			c.logger.Debug().Err(err).Msg("No gameflow lobby status either")
-			c.recoverGameModeFromLiveClientData()
-		}
+	if !c.refreshLobbyAndQueue() {
+		c.recoverGameModeFromLiveClientData()
 	}
 
 	c.logger.Debug().Msg("Initial data gathering complete")
@@ -67,7 +61,7 @@ func (c *Client) gatherInitialData() error {
 // fetchApplicationStartTime records the epoch time the League client
 // process started, so the presence timer counts from client launch.
 func (c *Client) fetchApplicationStartTime() error {
-	resp, err := c.lcu.Get(constants.EndpointApplicationStartTime)
+	resp, err := c.get(constants.EndpointApplicationStartTime)
 	if err != nil {
 		return fmt.Errorf("get application start time: %w", err)
 	}
@@ -90,10 +84,26 @@ func (c *Client) fetchApplicationStartTime() error {
 	return nil
 }
 
+// refreshLobbyAndQueue re-resolves queue state, reporting whether it found a
+// source. Clash has no /lol-lobby/v2/lobby, so only the metadata path sees it.
+func (c *Client) refreshLobbyAndQueue() bool {
+	err := c.fetchLobbyInfo()
+	if err == nil {
+		return true
+	}
+	c.logger.Debug().Err(err).Msg("No party lobby, trying gameflow metadata")
+
+	if err := c.fetchLobbyFromGameflowMetadata(); err != nil {
+		c.logger.Debug().Err(err).Msg("No gameflow lobby status either")
+		return false
+	}
+	return true
+}
+
 // fetchLobbyFromGameflowMetadata reads the current lobby's queue from the
 // gameflow metadata endpoint, which stays populated past the lobby phase.
 func (c *Client) fetchLobbyFromGameflowMetadata() error {
-	resp, err := c.lcu.Get(constants.EndpointGameflowMetadata)
+	resp, err := c.get(constants.EndpointGameflowMetadata)
 	if err != nil {
 		return fmt.Errorf("get gameflow metadata: %w", err)
 	}
@@ -246,7 +256,7 @@ func (c *Client) fetchSummonerInfo() error {
 
 // fetchChatStatus gets the current online/away status
 func (c *Client) fetchChatStatus() error {
-	resp, err := c.lcu.Get(constants.EndpointChatStatus)
+	resp, err := c.get(constants.EndpointChatStatus)
 	if err != nil {
 		return fmt.Errorf("get chat status: %w", err)
 	}
@@ -268,7 +278,7 @@ func (c *Client) fetchChatStatus() error {
 
 // fetchTFTCompanion gets the selected TFT companion
 func (c *Client) fetchTFTCompanion() error {
-	resp, err := c.lcu.Get(constants.EndpointTFTCompanion)
+	resp, err := c.get(constants.EndpointTFTCompanion)
 	if err != nil {
 		return fmt.Errorf("get TFT companion: %w", err)
 	}
@@ -308,7 +318,7 @@ func (c *Client) fetchTFTCompanion() error {
 
 // fetchRankedStats gets the current ranked statistics
 func (c *Client) fetchRankedStats() error {
-	resp, err := c.lcu.Get(constants.EndpointRankedStats)
+	resp, err := c.get(constants.EndpointRankedStats)
 	if err != nil {
 		return fmt.Errorf("get ranked stats: %w", err)
 	}
@@ -371,7 +381,7 @@ func (c *Client) fetchRankedStats() error {
 
 // fetchGameFlowPhase gets the current game flow phase
 func (c *Client) fetchGameFlowPhase() error {
-	resp, err := c.lcu.Get(constants.EndpointGameflow)
+	resp, err := c.get(constants.EndpointGameflow)
 	if err != nil {
 		return fmt.Errorf("get gameflow phase: %w", err)
 	}
@@ -390,7 +400,7 @@ func (c *Client) fetchGameFlowPhase() error {
 
 // fetchLobbyInfo gets current lobby information (if in lobby). The LCU
 func (c *Client) fetchLobbyInfo() error {
-	resp, err := c.lcu.Get(constants.EndpointLobby)
+	resp, err := c.get(constants.EndpointLobby)
 	if err != nil {
 		return fmt.Errorf("get lobby: %w", err)
 	}

@@ -3,6 +3,7 @@ package lcu
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	lcu "github.com/its-haze/lcu-gopher"
@@ -127,7 +128,13 @@ func (c *Client) handleGameFlowPhaseUpdate(event *lcu.Event) {
 		return
 	}
 
+	// Handlers run concurrently, so store the phase before any request: a slow
+	// GameStart lookup would otherwise overwrite InProgress.
 	c.state.UpdateGameFlowPhase(phase)
+
+	// Clash never creates a /lol-lobby/v2/lobby, so queue state only arrives
+	// via the gameflow metadata endpoint.
+	c.refreshLobbyAndQueue()
 
 	// Warn on phases that indicate a game-side problem; the ordinary
 	// transitions are already covered by the "GameFlow phase changed" log above.
@@ -301,11 +308,17 @@ type queueInfo struct {
 
 // fetchQueueInfo looks up a queue's display name/description by ID.
 func (c *Client) fetchQueueInfo(queueID int) (*queueInfo, error) {
-	resp, err := c.lcu.Get(fmt.Sprintf("%s/%d", constants.EndpointGameQueues, queueID))
+	resp, err := c.get(fmt.Sprintf("%s/%d", constants.EndpointGameQueues, queueID))
 	if err != nil {
 		return nil, fmt.Errorf("get queue info: %w", err)
 	}
 	defer resp.Body.Close()
+
+	// An LCU error body decodes into queueInfo as all-zero values, which
+	// would blank the queue name instead of reporting a failure.
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("queue info status %d", resp.StatusCode)
+	}
 
 	var info queueInfo
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
