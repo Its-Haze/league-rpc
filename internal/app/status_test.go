@@ -14,13 +14,14 @@ import (
 )
 
 type fakeConns struct {
-	discord, lcu, league, stalled atomic.Bool
+	discord, lcu, league, stalled, linked atomic.Bool
 }
 
 func (f *fakeConns) DiscordConnected() bool      { return f.discord.Load() }
 func (f *fakeConns) LCUConnected() bool          { return f.lcu.Load() }
 func (f *fakeConns) LeagueProcessDetected() bool { return f.league.Load() }
 func (f *fakeConns) LCUStalled() bool            { return f.stalled.Load() }
+func (f *fakeConns) DiscordLinked() bool         { return f.linked.Load() }
 
 type fakeProbe struct {
 	mu sync.Mutex
@@ -153,5 +154,23 @@ func waitForSnapshot(t *testing.T, ch <-chan StatusSnapshot, cond func(StatusSna
 		case <-deadline:
 			t.Fatal("no matching status snapshot within 2s")
 		}
+	}
+}
+
+// Unlinking mid-session has to reach the GUI, or its hint never clears.
+func TestStatusBridge_EmitsWhenDiscordLinkChanges(t *testing.T) {
+	conns := &fakeConns{}
+	conns.linked.Store(true)
+	b := newStatusBridge(conns, &fakeProbe{}, &fakePauser{}, nil)
+
+	var seen []bool
+	b.onChange = func(s StatusSnapshot) { seen = append(seen, s.DiscordLinked) }
+
+	b.emitIfChanged()
+	conns.linked.Store(false)
+	b.emitIfChanged()
+
+	if len(seen) != 2 || !seen[0] || seen[1] {
+		t.Fatalf("DiscordLinked emissions = %v, want [true false]", seen)
 	}
 }

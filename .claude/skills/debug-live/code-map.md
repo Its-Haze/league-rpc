@@ -70,7 +70,7 @@ Paths are relative to `league-rpc/` unless they start with `../`. Names, not lin
   bindings are under `frontend/bindings/`.
 - Events: `settings:changed`, `status:changed`, `update:changed`, `log:line`.
 - `internal/app/status.go` `StatusSnapshot` holds the process, LCU and Discord state, the phase,
-  and `LastSent` presence. The frontend reads it in `frontend/src/hooks/useStatus.ts`.
+  the Discord account link, and `LastSent` presence. The frontend reads it in `frontend/src/hooks/useStatus.ts`.
 - Screens are routed in `frontend/src/components/shell/AppShell.tsx`. Debug mode is on the
   Advanced screen, and the log viewer is on Help.
 - `App.GetDiagnostics` and `GetRecentLogs` (`internal/app/help.go`) back the Help screen.

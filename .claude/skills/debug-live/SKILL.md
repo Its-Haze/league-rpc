@@ -59,6 +59,13 @@ Done when you can name the layer where the values first diverge:
   A test program that dials `internal/discord/ipc` with the app id settles it. Ask Haze before
   running one, because it makes his profile flicker. Stop the app first: a second sender skews
   every measurement.
+- **Presence swaps between ours and Riot's own card.** Riot's has the round League icon and party
+  size. GET `/lol-chat/v1/is-discord-linked`: while it is `true`, the Riot Client publishes over its
+  own connection to Discord, which we cannot filter. Unlinking the Riot account stops it.
+- **Presence stuck on an earlier phase.** Compare the LCU phase with the app's. lcu-gopher runs
+  every handler in its own goroutine, so a handler that makes a request before storing its value can
+  overwrite a newer one. No "champion/skin/chroma resolved" log line and no connection from the app
+  to port 2999 mean the live game poller never started.
 - **Mode, queue or map shown wrong.** Look for the new `gameMode`, queue id or map id in the
   hardcoded lists named in code-map.md. Unknown modes render their raw string.
 - **League not detected.** Compare process names and command-line flags in `probe.ps1` with what

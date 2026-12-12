@@ -16,4 +16,6 @@ The Discord 2.0 desktop client resolves image URLs in `large_image` and `small_i
 
 The cadence is now a 15-second heartbeat with the reclaim burst off. The single goroutine, the debounce and the zero-width-space resend stay as decided above. `Client.setActivity` reads Discord's reply and resends, up to three attempts in total, when images we sent are missing from it.
 
-Trade-off: the original 2-second cadence existed because League's presence outlasted a 5-second heartbeat under the old Discord client. If League's presence starts winning again, it will show first right after a phase change. Raising the send rate again would bring the image loss back, so look for another way to reclaim first.
+Trade-off: the original 2-second cadence existed because League's presence outlasted a 5-second heartbeat under the old Discord client. With a slow heartbeat, a competing presence stays up until our next send.
+
+That competing presence came back the same day, and it was not sent by the League client through the local Discord pipe. The Riot Client ships Discord's SDK and, while the Riot account is linked to Discord, holds its own connection to Discord's gateway. Unlinking the account closed that connection and the competing presence stopped. We cannot filter it, so the GUI shows a hint while `/lol-chat/v1/is-discord-linked` is true. Raising the send rate is not the answer: it brings the image loss back and only shortens the swap.

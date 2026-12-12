@@ -19,6 +19,7 @@ type Connections interface {
 	LCUConnected() bool
 	LeagueProcessDetected() bool
 	LCUStalled() bool
+	DiscordLinked() bool
 }
 
 // PresenceProbe exposes the presence the Updater last transmitted, so the
@@ -34,6 +35,7 @@ type StatusSnapshot struct {
 	LCUConnected     bool             `json:"lcu_connected"`
 	DiscordConnected bool             `json:"discord_connected"`
 	LCUStalled       bool             `json:"lcu_stalled"`
+	DiscordLinked    bool             `json:"discord_linked"`
 	Paused           bool             `json:"paused"`
 	GameFlowPhase    string           `json:"gameflow_phase"`
 	Presence         *discord.RPCData `json:"presence"`
@@ -45,6 +47,7 @@ func (s StatusSnapshot) equal(o StatusSnapshot) bool {
 	if s.LeagueProcess != o.LeagueProcess ||
 		s.LCUConnected != o.LCUConnected ||
 		s.LCUStalled != o.LCUStalled ||
+		s.DiscordLinked != o.DiscordLinked ||
 		s.DiscordConnected != o.DiscordConnected ||
 		s.Paused != o.Paused ||
 		s.GameFlowPhase != o.GameFlowPhase ||
@@ -105,6 +108,7 @@ func (b *statusBridge) snapshot() StatusSnapshot {
 		LeagueProcess:    b.conns.LeagueProcessDetected(),
 		LCUConnected:     b.conns.LCUConnected(),
 		LCUStalled:       b.conns.LCUStalled(),
+		DiscordLinked:    b.conns.DiscordLinked(),
 		DiscordConnected: b.conns.DiscordConnected(),
 		Paused:           b.pauser.IsPaused(),
 		GameFlowPhase:    phase,

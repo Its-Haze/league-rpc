@@ -30,6 +30,10 @@ type Client struct {
 	getFn func(path string) (*http.Response, error)
 
 	connected atomic.Bool
+
+	// discordLinked is kept out of state.State: it feeds the GUI's hint and
+	// never changes the presence we send.
+	discordLinked atomic.Bool
 }
 
 // get issues a GET against the League Client, or the test stand-in.
@@ -113,6 +117,7 @@ func (c *Client) Disconnect() error {
 	c.logger.Info().Msg("Disconnecting from League Client...")
 
 	c.connected.Store(false)
+	c.discordLinked.Store(false)
 
 	if c.lcu != nil {
 		c.lcu.Disconnect()
@@ -125,6 +130,12 @@ func (c *Client) Disconnect() error {
 // Useful for making custom API calls
 func (c *Client) GetLCU() *lcu.Client {
 	return c.lcu
+}
+
+// DiscordLinked reports whether the Riot account is linked to Discord. Riot
+// then publishes its own presence, which competes with ours.
+func (c *Client) DiscordLinked() bool {
+	return c.discordLinked.Load()
 }
 
 // IsConnected reports whether Connect() has succeeded and Disconnect() has

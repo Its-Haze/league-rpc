@@ -71,6 +71,10 @@ type Daemon struct {
 	// without the LCU answering. Read by the GUI status view.
 	lcuStalled atomic.Bool
 
+	// discordLinked reports the Riot account's Discord link. Set by Wire; nil
+	// in tests that don't care.
+	discordLinked func() bool
+
 	// clock is overridden in tests to drive the stall threshold.
 	clock func() time.Time
 }
@@ -135,6 +139,10 @@ func (d *Daemon) LCUConnected() bool { return d.lcu.Connected() }
 
 // LeagueProcessDetected reports whether League's own process is running.
 func (d *Daemon) LeagueProcessDetected() bool { return d.lcu.LeagueProcessDetected() }
+
+// DiscordLinked reports whether the Riot account is linked to Discord, which
+// makes Riot publish a presence that competes with ours.
+func (d *Daemon) DiscordLinked() bool { return d.discordLinked != nil && d.discordLinked() }
 
 // LastSent returns the presence the Updater last pushed to Discord.
 func (d *Daemon) LastSent() discord.LastSent { return d.updater.LastSent() }

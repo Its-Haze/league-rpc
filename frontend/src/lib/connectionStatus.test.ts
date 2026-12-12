@@ -7,6 +7,7 @@ function snapshot(over: Partial<StatusSnapshot> = {}): StatusSnapshot {
     league_process: true,
     lcu_connected: true,
     lcu_stalled: false,
+    discord_linked: false,
     discord_connected: true,
     paused: false,
     gameflow_phase: "None",

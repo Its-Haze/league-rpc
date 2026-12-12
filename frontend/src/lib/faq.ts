@@ -1,4 +1,5 @@
 import { AppWindow, EyeOff, Gamepad2, ShieldCheck, type LucideIcon } from "lucide-react";
+import { DISCORD_UNLINK_STEPS } from "./discordLink";
 import { DISCORD_COMMUNITY_URL, DISCORD_DEVELOPER_PORTAL_URL, GITHUB_REPO_URL } from "./links";
 
 export interface FaqLink {
@@ -52,7 +53,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       {
         question: "League's own status shows instead",
         answer:
-          "Give it a few seconds. Discord lets League's built-in integration overwrite ours, and League RPC keeps resending until it wins. Still wrong a minute later? That's a bug.",
+          `Your Riot account is probably linked to Discord, so Riot shows its own status too and the two keep swapping. To remove the link: ${DISCORD_UNLINK_STEPS.join(" ")} You'll lose Discord features inside the Riot and League clients, and you can link the two again whenever you like. Not linked and still seeing it? That's a bug.`,
         links: [{ label: "Ask on Discord", href: DISCORD_COMMUNITY_URL }],
       },
       {

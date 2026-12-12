@@ -42,6 +42,11 @@ func (c *Client) subscribeToEvents() error {
 		return fmt.Errorf("subscribe to ranked stats: %w", err)
 	}
 
+	// Subscribe to the Riot account being linked to or unlinked from Discord
+	if err := c.lcu.Subscribe(constants.EndpointDiscordLinked, c.handleDiscordLinkedUpdate, "Create", "Update", "Delete"); err != nil {
+		return fmt.Errorf("subscribe to discord link: %w", err)
+	}
+
 	// Subscribe to TFT companion changes
 	if err := c.lcu.Subscribe(constants.EndpointTFTCompanion, c.handleTFTCompanionUpdate, "Update"); err != nil {
 		return fmt.Errorf("subscribe to TFT companion: %w", err)
@@ -143,6 +148,24 @@ func (c *Client) handleGameFlowPhaseUpdate(event *lcu.Event) {
 		c.logger.Warn().Msg("League failed to launch - this is a game issue, not LeagueRPC")
 	case types.GameFlowTerminatedInError:
 		c.logger.Warn().Msg("Game terminated in error - this is a League client issue")
+	}
+}
+
+// handleDiscordLinkedUpdate tracks the account link. A Delete carries no
+// value, which leaves linked false.
+func (c *Client) handleDiscordLinkedUpdate(event *lcu.Event) {
+	linked, ok := event.Data.(bool)
+	if !ok && event.EventType != "Delete" {
+		c.logger.Warn().Msg("Invalid discord link data format")
+		return
+	}
+	c.setDiscordLinked(linked)
+}
+
+// setDiscordLinked stores the link state and logs it when it changes.
+func (c *Client) setDiscordLinked(linked bool) {
+	if c.discordLinked.Swap(linked) != linked {
+		c.logger.Info().Bool("linked", linked).Msg("Riot account Discord link changed")
 	}
 }
 

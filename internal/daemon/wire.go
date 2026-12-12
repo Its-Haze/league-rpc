@@ -27,6 +27,8 @@ func Wire(store *config.Store, logger zerolog.Logger) *Daemon {
 	championResolver := championdata.NewResolver(championdata.NewProductionHTTPDoer())
 	liveGamePoller := livegame.NewPoller(liveGameClient, championResolver, stateMgr, store, logger)
 
-	return New(discordSup, lcuSup, updater, stateMgr, liveGamePoller, logger,
+	d := New(discordSup, lcuSup, updater, stateMgr, liveGamePoller, logger,
 		DefaultPresencePollInterval, DefaultPlaceholderInterval)
+	d.discordLinked = lcuClient.DiscordLinked
+	return d
 }

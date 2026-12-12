@@ -50,6 +50,10 @@ func (c *Client) gatherInitialData() error {
 		c.logger.Warn().Err(err).Msg("Failed to fetch gameflow phase")
 	}
 
+	if err := c.fetchDiscordLinked(); err != nil {
+		c.logger.Debug().Err(err).Msg("Failed to fetch discord link state")
+	}
+
 	if !c.refreshLobbyAndQueue() {
 		c.recoverGameModeFromLiveClientData()
 	}
@@ -273,6 +277,25 @@ func (c *Client) fetchChatStatus() error {
 	c.state.UpdateAvailability(chatStatus.Availability)
 	c.logger.Debug().Str("availability", chatStatus.Availability).Msg("Updated availability")
 
+	return nil
+}
+
+// fetchDiscordLinked reads whether the Riot account is linked to Discord.
+func (c *Client) fetchDiscordLinked() error {
+	resp, err := c.get(constants.EndpointDiscordLinked)
+	if err != nil {
+		return fmt.Errorf("get discord link: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("discord link status %d", resp.StatusCode)
+	}
+	var linked bool
+	if err := json.NewDecoder(resp.Body).Decode(&linked); err != nil {
+		return fmt.Errorf("decode discord link: %w", err)
+	}
+	c.setDiscordLinked(linked)
 	return nil
 }
 

@@ -22,6 +22,7 @@ const (
 	EndpointLobby                = "/lol-lobby/v2/lobby"
 	EndpointRankedStats          = "/lol-ranked/v1/current-ranked-stats"
 	EndpointChatStatus           = "/lol-chat/v1/me"
+	EndpointDiscordLinked        = "/lol-chat/v1/is-discord-linked"
 	EndpointTFTCompanion         = "/lol-cosmetics/v1/inventories/tft/companions"
 	EndpointGameQueues           = "/lol-game-queues/v1/queues"
 	EndpointGameflowMetadata     = "/lol-gameflow/v1/gameflow-metadata/player-status"
