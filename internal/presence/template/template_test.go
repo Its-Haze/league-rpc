@@ -217,9 +217,16 @@ func TestDefault_ReproducesLegacyStrings(t *testing.T) {
 		{
 			name:        "tft-in-game",
 			ctx:         ContextTFTInGame,
-			data:        map[string]string{"queue": "Teamfight Tactics", "level": "7"},
+			data:        map[string]string{"queue": "Teamfight Tactics", "stats": "72 HP · 3rd"},
 			wantDetails: "Teamfight Tactics",
-			wantState:   "In Game · lvl: 7",
+			wantState:   "In Game · 72 HP · 3rd",
+		},
+		{
+			name:        "tft-in-game, before the first round ends",
+			ctx:         ContextTFTInGame,
+			data:        map[string]string{"queue": "Teamfight Tactics"},
+			wantDetails: "Teamfight Tactics",
+			wantState:   "In Game",
 		},
 		{
 			name:        "spectating, mode resolved",
@@ -278,8 +285,8 @@ func TestRenderPair_DedupesUnknownAcrossLines(t *testing.T) {
 }
 
 func TestContextsAndKnownTokens(t *testing.T) {
-	if len(Contexts()) != 8 {
-		t.Fatalf("Contexts() = %v, want 8", Contexts())
+	if len(Contexts()) != 11 {
+		t.Fatalf("Contexts() = %v, want 11", Contexts())
 	}
 	for _, ctx := range Contexts() {
 		if !IsContext(ctx) {
@@ -294,5 +301,17 @@ func TestContextsAndKnownTokens(t *testing.T) {
 	}
 	if KnownTokens("nonsense") != nil {
 		t.Error("KnownTokens(nonsense) should be nil")
+	}
+}
+
+func TestRetiredTokenRendersEmptyButIsNotOffered(t *testing.T) {
+	got, warnings := Render(ContextTFTInGame, "In Game · {level}", nil)
+	if got != "In Game" || len(warnings) != 0 {
+		t.Errorf("Render = %q, warnings %v; want a saved {level} to collapse quietly", got, warnings)
+	}
+	for _, token := range KnownTokens(ContextTFTInGame) {
+		if token == "level" {
+			t.Error("KnownTokens still offers level, which the TFT client never reports")
+		}
 	}
 }

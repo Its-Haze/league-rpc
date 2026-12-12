@@ -1,4 +1,4 @@
-import { Eye, Heart, House, Info, LifeBuoy, MessageCircleQuestion, SlidersHorizontal, Wrench, type LucideIcon } from "lucide-react";
+import { Eye, Heart, Hexagon, House, Info, LifeBuoy, MessageCircleQuestion, SlidersHorizontal, Wrench, type LucideIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { useStatus } from "../../hooks/useStatus";
 import { useUpdateStatus } from "../../hooks/useUpdateStatus";
@@ -12,6 +12,7 @@ import { ThemePicker } from "../ui";
 const NAV: Record<Section, { label: string; icon: LucideIcon }> = {
   home: { label: "Home", icon: House },
   display: { label: "Display", icon: Eye },
+  tft: { label: "TFT", icon: Hexagon },
   behavior: { label: "Behavior", icon: SlidersHorizontal },
   advanced: { label: "Advanced", icon: Wrench },
   faq: { label: "FAQ", icon: MessageCircleQuestion },

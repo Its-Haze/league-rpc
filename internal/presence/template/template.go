@@ -18,8 +18,12 @@ const (
 	ContextQueue       Context = "queue"
 	ContextChampSelect Context = "champ-select"
 	ContextInGame      Context = "in-game"
-	ContextTFTInGame   Context = "tft-in-game"
 	ContextSpectating  Context = "spectating"
+
+	ContextTFTInClient Context = "tft-in-client"
+	ContextTFTLobby    Context = "tft-lobby"
+	ContextTFTQueue    Context = "tft-queue"
+	ContextTFTInGame   Context = "tft-in-game"
 )
 
 // emptyMark stands in for a known token that resolved to empty, so cleanup can
@@ -44,12 +48,21 @@ var knownTokens = map[Context][]string{
 	ContextQueue:       {"queue"},
 	ContextChampSelect: {"queue", "mode"},
 	ContextInGame:      {"queue", "mode", "stats", "champion", "skin"},
-	ContextTFTInGame:   {"queue", "level"},
 	ContextSpectating:  {"mode", "queue"},
+	ContextTFTInClient: {"emoji", "availability", "tactician"},
+	ContextTFTLobby:    {"queue", "players", "max_players", "tactician"},
+	ContextTFTQueue:    {"queue", "tactician"},
+	ContextTFTInGame:   {"queue", "stats", "health", "placement", "tactician"},
+}
+
+// retiredTokens still render, so a saved template never shows the raw name, but
+// the editor doesn't offer them. The TFT client doesn't report level.
+var retiredTokens = map[Context][]string{
+	ContextTFTInGame: {"level"},
 }
 
 // defaults are the built-in templates, one [details, state] pair per context.
-// Each reproduces the string the app produced before templates were editable.
+// The League ones reproduce what the app sent before templates were editable.
 var defaults = map[Context][2]string{
 	ContextInClient:    {"{emoji}  {availability}", "In Client"},
 	ContextLobby:       {"{queue}", "In Lobby ({players}/{max_players})"},
@@ -57,8 +70,11 @@ var defaults = map[Context][2]string{
 	ContextQueue:       {"{queue}", "In Queue"},
 	ContextChampSelect: {"{queue}", "In Champ Select"},
 	ContextInGame:      {"{queue}", "In Game \u00b7 {stats}"},
-	ContextTFTInGame:   {"{queue}", "In Game \u00b7 lvl: {level}"},
 	ContextSpectating:  {"{mode}", "Spectating"},
+	ContextTFTInClient: {"{emoji}  {availability}", "In Teamfight Tactics"},
+	ContextTFTLobby:    {"{queue}", "In Lobby ({players}/{max_players})"},
+	ContextTFTQueue:    {"{queue}", "In Queue"},
+	ContextTFTInGame:   {"{queue}", "In Game \u00b7 {stats}"},
 }
 
 var sampleData = map[Context]map[string]string{
@@ -74,15 +90,25 @@ var sampleData = map[Context]map[string]string{
 		"champion": "Cho'Gath",
 		"skin":     "Battlecast Cho'Gath",
 	},
-	ContextTFTInGame:  {"queue": "Teamfight Tactics", "level": "7"},
-	ContextSpectating: {"mode": "Howling Abyss (ARAM)", "queue": "Howling Abyss (ARAM)"},
+	ContextSpectating:  {"mode": "Howling Abyss (ARAM)", "queue": "Howling Abyss (ARAM)"},
+	ContextTFTInClient: {"emoji": "\U0001F7E2", "availability": "Online", "tactician": "Ossia"},
+	ContextTFTLobby:    {"queue": "Teamfight Tactics (Ranked)", "players": "2", "max_players": "3", "tactician": "Ossia"},
+	ContextTFTQueue:    {"queue": "Teamfight Tactics (Ranked)", "tactician": "Ossia"},
+	ContextTFTInGame: {
+		"queue":     "Teamfight Tactics (Ranked)",
+		"stats":     "72 HP \u00b7 3rd",
+		"health":    "72",
+		"placement": "3rd",
+		"tactician": "Ossia",
+	},
 }
 
 // Contexts returns every context in a stable, phase-chronological order.
 func Contexts() []Context {
 	return []Context{
 		ContextInClient, ContextLobby, ContextCustomLobby, ContextQueue, ContextChampSelect,
-		ContextInGame, ContextTFTInGame, ContextSpectating,
+		ContextInGame, ContextSpectating,
+		ContextTFTInClient, ContextTFTLobby, ContextTFTQueue, ContextTFTInGame,
 	}
 }
 
@@ -144,6 +170,9 @@ func RenderPair(ctx Context, overrideDetails, overrideState string, data map[str
 func Render(ctx Context, tmpl string, data map[string]string) (string, []string) {
 	known := map[string]bool{}
 	for _, t := range knownTokens[ctx] {
+		known[t] = true
+	}
+	for _, t := range retiredTokens[ctx] {
 		known[t] = true
 	}
 

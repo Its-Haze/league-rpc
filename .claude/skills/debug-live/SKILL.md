@@ -1,6 +1,6 @@
 ---
 name: debug-live
-description: Debug League RPC against the live League client, game and Discord. Use when Haze reports league-rpc misbehaving - wrong or missing champion, skin, chroma or image in Discord, presence vanished or stuck, a mode or queue shown wrong, the app not detecting League, something broken after a League patch, a GUI glitch, or a pasted league-rpc log.
+description: Debug League RPC against the live League or TFT client, game and Discord. Use when Haze reports league-rpc misbehaving - wrong or missing champion, skin, chroma, tactician or image in Discord, presence vanished or stuck, a mode or queue shown wrong, the app not detecting League or TFT, the wrong game showing when both are open, something broken after a League patch, a GUI glitch, or a pasted league-rpc log.
 ---
 
 # Debug live
@@ -42,6 +42,9 @@ Done when you can name the layer where the values first diverge:
 | right | right | wrong | the running app: stale cache, old build, or state handling; restart or reproduce in a dev build |
 | right | right | right in log, wrong in Discord | image URL 404, payload shape, or Discord itself; check ground truth |
 
+The Go probe covers League only. For TFT, compare `probe.ps1` with the app log instead, using the
+table in [TFT](#tft).
+
 ## 2. Follow the branch
 
 - **New skin or chroma wrong.** The resolver's DDragon version is cached for the process lifetime,
@@ -71,10 +74,49 @@ Done when you can name the layer where the values first diverge:
 - **League not detected.** Compare process names and command-line flags in `probe.ps1` with what
   lcu-gopher scans for. A renamed process or flag is an lcu-gopher fix.
 - **Mode moved to its own app.** Riot ships these as separate Riot Client products with no LCU.
-  `probe.ps1` lists them under Riot Client sessions. TFT is the precedent: read
-  `.scratch/tft-standalone/investigation.md` before anything else.
+  `probe.ps1` lists them under Riot Client sessions. TFT is the precedent: read ADR-0007, then
+  `internal/tft`.
+- **Image blurry in Discord.** Discord fits the whole picture into a small box, then stretches it to
+  fill a square slot. A wide picture loses most of its height that way. Send square art.
+- **Wrong game shown with League and TFT open.** The busiest phase wins, and a tie goes to the client
+  that connected last. Compare both phases in the app log with `feedPriority` in
+  `internal/daemon/tft.go`.
 - **GUI wrong.** Screenshot the running app with computer use. Read the status bridge
   (`internal/app/status.go`) for what the backend believes, and run `cd frontend; npm test`.
+
+### TFT
+
+The TFT client has no LCU, opens no port and has nothing on 2999. Find the fact that is wrong, then
+check its source:
+
+| Fact | Source | How to check |
+|---|---|---|
+| In a match or not | Riot Client `/product-session/v1/external-sessions`, phase `Gameplay` or `Idle` | `probe.ps1` prints it |
+| Queue, party size, match start, rank, away | Own `teamfighttactics` entry in `/chat/v4/presences`: base64 `packedData` and `private` | `probe.ps1 -RiotClient /chat/v4/presences -Out <scratch dir>` |
+| Lobby or queue, queue start, tactician | `parties/v1/notifications/tft` messages on the websocket event `OnJsonApiEvent_riot-messaging-service_v1_message` | Only arrives on a change. A GET for past ones returns 404 |
+| Health, placement | `%LOCALAPPDATA%\TFT\Saved\Logs\TFTEoGStats.json`, our line matched on puuid | Read the file during a match |
+| Tactician name and art | Community Dragon `companions.json`, `contentId` equals the id in the party message | Look the id up |
+
+- **Wrong tactician after a restart** is expected: the app shows the last match's one until the next
+  party message. Swapping tacticians or changing the party fixes it. A queue shown as a lobby after a
+  restart has the same cause.
+- **Queue shows as plain "Teamfight Tactics".** Riot sends only the queue id. Add the id and its name
+  to `queueNames` in `internal/tft/snapshot.go`; Community Dragon's `queues.json` has the names.
+- **No health or placement.** Riot doesn't document the stats file, so check first that it still
+  exists and still has `ffaStanding`, `health` and `companionContentId`. A file written before the
+  match started, or one from the match that just ended, is ignored on purpose.
+- **Old tactician art, or blurry.** The app checks for square art with a HEAD request and falls back to
+  the wide icon. Some tacticians have no square art yet.
+- **Solo modes such as Tocker's Trials show no stats on purpose.** Their file lists one player, always
+  first, and `health` counts lives. These modes have no planning timer, so the file can be one life
+  behind for minutes.
+- **Health or placement behind the screen.** The game writes the file when a fight starts, so a loss
+  shows up only when the next fight does, about 30 seconds later in ranked. Before the first round
+  `ffaStanding` is -1, which means no placement yet.
+- **Rank missing.** Presence carries tier and division but no LP. It said `UNRANKED,,` during
+  placements while the TFT lobby already showed a tier, and restarting TFT didn't change that.
+  Hyper Roll and Double Up never show a rank.
+- Player level, stage, round and LP have no source. Don't go looking for them again without a new lead.
 
 ## 3. Debug logging when info lines are not enough
 

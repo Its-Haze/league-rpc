@@ -13,13 +13,13 @@ func MapStateToPresence(st *state.State, cfg *config.Config) *RPCData {
 		return &RPCData{}
 	}
 
+	if isTFT(st) {
+		return BuildTFTPresence(st, cfg)
+	}
+
 	// Route to appropriate builder based on game flow phase
 	switch st.GameFlowPhase {
 	case types.GameFlowInProgress:
-		// In game - check if TFT or regular game
-		if st.GameMode == types.GameModeTFT {
-			return BuildTFTInGamePresence(st, cfg)
-		}
 		// Champion/skin/chroma resolve once per match and ChampionID is
 		if st.ChampionID == "" {
 			return BuildInChampSelectPresence(st, cfg)
@@ -61,10 +61,13 @@ func MapStateToPresence(st *state.State, cfg *config.Config) *RPCData {
 }
 
 // ShouldClearPresence returns true if presence should be cleared instead of updated
-// This happens when the user has --hide-in-client enabled and is idle
+// This happens when the user turned off presence while idle in that client
 func ShouldClearPresence(st *state.State, cfg *config.Config) bool {
-	if !cfg.Presence.ShowInClient && st.GameFlowPhase.IsInClient() {
-		return true
+	if !st.GameFlowPhase.IsInClient() {
+		return false
 	}
-	return false
+	if st.TFTClient {
+		return !cfg.TFT.ShowInClient
+	}
+	return !cfg.Presence.ShowInClient
 }

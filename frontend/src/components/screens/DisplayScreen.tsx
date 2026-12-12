@@ -31,7 +31,7 @@ export function DisplayScreen() {
       <SettingsCard
         icon={Eye}
         title="What your status shows"
-        description="The extras League RPC adds on top of your champion and queue."
+        description="The extras League RPC adds on top of your champion and queue. Teamfight Tactics has its own page."
       >
         <Field
           id="show-rank"

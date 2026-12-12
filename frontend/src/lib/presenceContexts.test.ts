@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { PRESENCE_CONTEXTS, isPresenceContext } from "./presenceContexts";
+import { PRESENCE_CONTEXTS, TFT_CONTEXTS, isPresenceContext } from "./presenceContexts";
 
 describe("isPresenceContext", () => {
   it("accepts every known context", () => {
-    for (const ctx of PRESENCE_CONTEXTS) {
+    for (const ctx of [...PRESENCE_CONTEXTS, ...TFT_CONTEXTS]) {
       expect(isPresenceContext(ctx)).toBe(true);
     }
   });

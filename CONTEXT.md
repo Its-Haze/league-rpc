@@ -1,11 +1,11 @@
 # League RPC (Go rewrite)
 
-Discord Rich Presence for League of Legends, driven by the LCU (League Client Update) API.
+Discord Rich Presence for League of Legends, driven by the LCU (League Client Update) API, and for the standalone Teamfight Tactics client, read through the Riot Client.
 
 ## Language
 
 **State**:
-The application's live snapshot of what the summoner is doing right now (client phase, queue, champion/skin, ranked stats).
+The application's live snapshot of what the summoner is doing right now (client phase, queue, champion/skin, ranked stats). League and the `TFT client` each have their own.
 _Avoid_: ClientData, session
 
 **GameFlowPhase**:
@@ -17,6 +17,18 @@ The `GameFlowPhase` value meaning the summoner is spectating a game, not playing
 
 **TFT queue variants**:
 Ranked TFT (queue ID 1100), Double Up (1160), and Hyper Roll (1130) are each distinct from normal/unranked TFT (1090) and must not share one `QueueID` constant: ranked-stat lookups need the specific ID, not just "is this TFT."
+
+**TFT client**:
+The standalone Teamfight Tactics app, a Riot Client product with its own process. It has no LCU and no `Live Client Data`. Owned by `internal/tft`, which maps it onto the same `GameFlowPhase` values League uses. See [ADR-0007](./docs/adr/0007-tft-client-as-a-second-presence-source.md).
+_Avoid_: League client (for TFT), TFT mode
+
+**Riot Client**:
+Riot's launcher, which starts every Riot game. Its local API relays chat presence and party messages for each of them. It answers with no game open, so reaching it never means a game is running. Owned by `internal/riotclient`.
+_Avoid_: League client, LCU, launcher
+
+**Tactician**:
+The Little Legend, chibi or unbound champion a TFT player has equipped, shown as the large image. Riot's data and our older field names call it a companion.
+_Avoid_: pet, avatar
 
 **Updater**:
 The single component responsible for every Discord presence send. It debounces rapid `State` changes into one send, then keeps resending periodically (the "heartbeat") for as long as that presence is current, with a faster resend burst (the "reclaim") right after each real change. It exists because Discord lets League's own native Rich Presence integration silently overwrite ours if we stop sending. See [ADR-0001](./docs/adr/0001-updater-owns-the-heartbeat.md).
@@ -48,7 +60,7 @@ The long-running background process itself, launched at Windows startup or manua
 _Avoid_: app, process, service
 
 **Connection Supervisor**:
-The component that owns retrying a connection (to Discord, or to the LCU) forever. A closed League client or a closed Discord client is expected: it resumes the retry loop, never exits the Daemon. No LCU connection means no Discord presence, cleared immediately with no grace period. The one exception: while League's process is running but the LCU hasn't connected yet, the placeholder rotation shows instead (see `Updater`). If that state lasts past 45 seconds the Daemon marks the LCU **stalled**, which logs a warning and changes the GUI status from "Connecting" to "Can't reach League", so a permanently failing credential discovery is not mistaken for a slow start-up. The Discord Connection Supervisor is additionally gated on League's own process: it never connects to Discord, and disconnects if already connected, whenever League isn't running. See [ADR-0003](./docs/adr/0003-discord-connection-gated-by-league.md).
+The component that owns retrying a connection (to Discord, or to the LCU) forever. A closed League client or a closed Discord client is expected: it resumes the retry loop, never exits the Daemon. No connection to either game means no Discord presence, cleared immediately with no grace period. The one exception: while League's process is running but the LCU hasn't connected yet, the placeholder rotation shows instead (see `Updater`). If that state lasts past 45 seconds the Daemon marks the LCU **stalled**, which logs a warning and changes the GUI status from "Connecting" to "Can't reach League", so a permanently failing credential discovery is not mistaken for a slow start-up. The `TFT client` has its own supervisor, which connects to the `Riot Client` only while the TFT process runs. When both games are connected, the one in the busiest phase is shown. The Discord Connection Supervisor is additionally gated on those two processes: it never connects to Discord, and disconnects if already connected, whenever neither League nor the TFT client is running. See [ADR-0003](./docs/adr/0003-discord-connection-gated-by-league.md) and [ADR-0007](./docs/adr/0007-tft-client-as-a-second-presence-source.md).
 _Avoid_: reconnect logic, watchdog
 
 **GUI**:
@@ -63,18 +75,18 @@ _Avoid_: close behavior, exit mode
 The system-tray icon the Daemon owns. Left-click shows the `GUI`. Right-click menu is `Open`, `Pause presence`, `Quit`. Apart from `Quit` and a `quit` `Close Action`, nothing stops the Daemon.
 
 **Pause**:
-A runtime-only flag, never written to `Config`. While paused, Discord presence is cleared immediately, the same as League not running. It resets to unpaused whenever the Daemon restarts, so a forgotten pause can't outlive a session.
+A runtime-only flag, never written to `Config`. While paused, Discord presence is cleared immediately, the same as no game running. It resets to unpaused whenever the Daemon restarts, so a forgotten pause can't outlive a session.
 
 **Startup Launch**:
 The `HKCU\...\CurrentVersion\Run` registration that makes Windows start the app at logon. It is reconciled to `Config`'s launch-at-startup setting on every launch. A run started this way opens hidden to the `Tray`, not with the `GUI` shown.
 _Avoid_: autostart, Task Scheduler (it is not used)
 
 **Presence Template**:
-A user-editable `details` and `state` string pair, one pair per context: in-client, champ select, in-game, spectating (the `Watching` phase). Templates use plain `{token}` substitution, no logic. One Go engine renders them for real sends and for the `GUI` preview; there is no second implementation. A token with no data at send time resolves to empty and surrounding whitespace and separators collapse.
+A user-editable `details` and `state` string pair, one pair per context: in-client, champ select, in-game, spectating (the `Watching` phase) and so on. TFT has its own contexts for client, lobby, queue and in-game. Templates use plain `{token}` substitution, no logic. One Go engine renders them for real sends and for the `GUI` preview; there is no second implementation. A token with no data at send time resolves to empty and surrounding whitespace and separators collapse.
 _Avoid_: format string, text/template (it is not Go's template package)
 
 **Status Snapshot**:
-The read model the `GUI` renders: the three connection states (League process, LCU, Discord), the current `GameFlowPhase`, and the presence the `Updater` last sent. Assembled from `State` and the supervisors' accessors and pushed to the `GUI` on change. The preview is always the last-sent presence, never a recomputation, so it cannot drift from what Discord actually shows.
+The read model the `GUI` renders: the connection states (League process, LCU, TFT process, TFT source, Discord), the current `GameFlowPhase`, and the presence the `Updater` last sent. Assembled from `State` and the supervisors' accessors and pushed to the `GUI` on change. The preview is always the last-sent presence, never a recomputation, so it cannot drift from what Discord actually shows.
 
 **Onboarding**:
 The full-screen flow shown in place of the normal `GUI` (sidebar and sections) until `Config`'s `onboarding_complete` is set. Cannot be skipped or dismissed early; the only way through is completing every screen, though it can be replayed later by clearing the flag from the GUI's help section. Four screens: an intro, a settings screen for `show_rank`/`show_stats`/`show_emojis` shown beside fixed, hardcoded demo presence cards, a start-with-Windows recommendation, and a closing screen. The demo presence cards are fabricated display data, not a `Status Snapshot`: unlike the Status Snapshot preview, they are not derived from anything ever sent to Discord, because no real presence may exist yet on first launch.

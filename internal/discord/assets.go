@@ -3,6 +3,7 @@ package discord
 import (
 	"fmt"
 	"math/rand"
+	"strings"
 
 	"github.com/its-haze/league-rpc/pkg/types"
 )
@@ -136,6 +137,21 @@ func GetTFTCompanionURL(iconPath string) string {
 		return ""
 	}
 	return fmt.Sprintf("%s/%s", tftCompanionsBaseURL, iconPath)
+}
+
+// GetTFTCompanionSquareURLs lists where the square art for a companion icon may
+// be. Discord blurs the wide loadouts icon when it fits it to a square slot.
+func GetTFTCompanionSquareURLs(iconPath string) []string {
+	name, ok := strings.CutPrefix(iconPath, "loadouts/companions/tooltip_")
+	if !ok {
+		return nil
+	}
+	species, _, _ := strings.Cut(strings.TrimSuffix(name, ".png"), "_")
+	path := fmt.Sprintf("loot/companions/%s/loot_%s", species, name)
+	return []string{
+		tftCompanionsBaseURL + "/" + path,
+		communityDragonBaseURL + "/game/assets/" + path,
+	}
 }
 
 // gameModeDisplayNames maps raw LCU gameMode values to display names.

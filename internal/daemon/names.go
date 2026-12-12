@@ -15,6 +15,12 @@ var discordProcessNames = []string{
 	constants.ArmCordProcessName,
 }
 
+// tftProcessNames are the standalone TFT client's launcher and game.
+var tftProcessNames = []string{
+	constants.TFTClientProcessName,
+	constants.TFTGameProcessName,
+}
+
 // leagueProcessNames are the process names checked to decide whether League
 var leagueProcessNames = []string{
 	constants.LeagueClientProcessName,

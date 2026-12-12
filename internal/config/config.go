@@ -9,7 +9,7 @@ import (
 )
 
 // CurrentSchemaVersion is the version stamped on every config the app writes.
-const CurrentSchemaVersion = 1
+const CurrentSchemaVersion = 2
 
 // Config is the versioned settings tree. It is persisted as JSON and edited
 // through the GUI; nothing reads settings from CLI flags.
@@ -21,6 +21,7 @@ type Config struct {
 
 	Display  DisplayConfig  `json:"display"`
 	Presence PresenceConfig `json:"presence"`
+	TFT      TFTConfig      `json:"tft"`
 	Behavior BehaviorConfig `json:"behavior"`
 	Advanced AdvancedConfig `json:"advanced"`
 }
@@ -41,6 +42,29 @@ type PresenceConfig struct {
 	ShowEmojis   bool                    `json:"show_emojis"`    // online/away emoji
 	ShowInClient bool                    `json:"show_in_client"` // presence while idle in client
 	Templates    map[string]TemplatePair `json:"templates"`      // per-context text, keyed by context
+}
+
+// TFTConfig holds what presence shows for Teamfight Tactics, separately from
+// League. Its text lives in Presence.Templates under the tft-* contexts.
+type TFTConfig struct {
+	Enabled       bool `json:"enabled"`        // show the TFT client on Discord at all
+	ShowTactician bool `json:"show_tactician"` // equipped tactician as the large image
+	ShowRank      bool `json:"show_rank"`      // rank emblem
+	ShowStats     bool `json:"show_stats"`     // health and placement
+	ShowEmojis    bool `json:"show_emojis"`    // online/away emoji
+	ShowInClient  bool `json:"show_in_client"` // presence while idle in the TFT client
+}
+
+// defaultTFTConfig turns everything on.
+func defaultTFTConfig() TFTConfig {
+	return TFTConfig{
+		Enabled:       true,
+		ShowTactician: true,
+		ShowRank:      true,
+		ShowStats:     true,
+		ShowEmojis:    true,
+		ShowInClient:  true,
+	}
 }
 
 // TemplatePair is the editable text for one presence context: the two lines
@@ -79,6 +103,7 @@ func DefaultConfig() *Config {
 			ShowInClient: true,
 			Templates:    defaultTemplates(),
 		},
+		TFT: defaultTFTConfig(),
 		Behavior: BehaviorConfig{
 			LaunchAtStartup: true,
 			CloseAction:     CloseAsk,
@@ -92,8 +117,7 @@ func DefaultConfig() *Config {
 	}
 }
 
-// defaultTemplates returns the built-in per-context presence templates. Every
-// entry renders to the string the app produced before templates were editable.
+// defaultTemplates returns the built-in per-context presence templates.
 func defaultTemplates() map[string]TemplatePair {
 	m := make(map[string]TemplatePair, len(template.Contexts()))
 	for _, ctx := range template.Contexts() {

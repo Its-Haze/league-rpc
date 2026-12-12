@@ -23,6 +23,7 @@ type State struct {
 	QueueID                  types.QueueID `json:"queue_id"`
 	QueueDescription         string        `json:"queue_description"`
 	QueueDetailedDescription string        `json:"queue_detailed_description"`
+	QueueStartTime           int64         `json:"queue_start_time"` // Unix time, 0 when the client doesn't say
 	IsRanked                 bool          `json:"is_ranked"`
 
 	// Lobby Information
@@ -40,6 +41,14 @@ type State struct {
 	SummonerRankFlex types.RankedStats `json:"summoner_rank_flex"` // Flex
 	ArenaRank        types.ArenaStats  `json:"arena_rank"`
 	TFTRank          types.RankedStats `json:"tft_rank"`
+
+	// TFTClient is true when this state describes the standalone TFT client,
+	// not a TFT game seen through the League client.
+	TFTClient bool `json:"tft_client"`
+
+	// Both are zero until the first round of a TFT match ends.
+	TFTHealth    int `json:"tft_health"`
+	TFTPlacement int `json:"tft_placement"`
 
 	// TFT Companion Data
 	TFTCompanionID          int    `json:"tft_companion_id"`
@@ -89,6 +98,7 @@ func (s *State) Equals(other *State) bool {
 		s.QueueID == other.QueueID &&
 		s.QueueDescription == other.QueueDescription &&
 		s.QueueDetailedDescription == other.QueueDetailedDescription &&
+		s.QueueStartTime == other.QueueStartTime &&
 		s.IsRanked == other.IsRanked &&
 		s.LobbyID == other.LobbyID &&
 		s.Players == other.Players &&
@@ -100,6 +110,9 @@ func (s *State) Equals(other *State) bool {
 		s.SummonerRankFlex == other.SummonerRankFlex &&
 		s.ArenaRank == other.ArenaRank &&
 		s.TFTRank == other.TFTRank &&
+		s.TFTClient == other.TFTClient &&
+		s.TFTHealth == other.TFTHealth &&
+		s.TFTPlacement == other.TFTPlacement &&
 		s.TFTCompanionID == other.TFTCompanionID &&
 		s.TFTCompanionIcon == other.TFTCompanionIcon &&
 		s.TFTCompanionName == other.TFTCompanionName &&

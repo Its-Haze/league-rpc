@@ -1,4 +1,4 @@
-import type { Config } from "../../bindings/github.com/its-haze/league-rpc/internal/config/models";
+import type { Config, TFTConfig } from "../../bindings/github.com/its-haze/league-rpc/internal/config/models";
 
 // Pure patch builders for the global display defaults, shared by the Display
 // screen and the onboarding walkthrough's "display" step.
@@ -17,4 +17,8 @@ export function withShowEmojis(cfg: Config, enabled: boolean): Partial<Config> {
 
 export function withShowInClient(cfg: Config, enabled: boolean): Partial<Config> {
   return { presence: { ...cfg.presence, show_in_client: enabled } };
+}
+
+export function withTFT(cfg: Config, change: Partial<TFTConfig>): Partial<Config> {
+  return { tft: { ...cfg.tft, ...change } };
 }

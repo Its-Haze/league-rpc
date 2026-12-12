@@ -98,3 +98,70 @@ func TestLoad_ReportsAFailingStep(t *testing.T) {
 		t.Fatalf("Load error = %v, want it to wrap %v", err, boom)
 	}
 }
+
+func TestLoad_V1SeedsTFTFromTheSharedSettings(t *testing.T) {
+	path := writeConfigFile(t, `{
+		"schema_version": 1, "discord_app_id": "999", "theme": "dark", "onboarding_complete": true,
+		"display": {"default": {"show_rank": false, "show_stats": true}},
+		"presence": {"show_emojis": false, "show_in_client": true, "templates": {
+			"in-client": {"details": "{emoji}  {availability}", "state": "In Client"},
+			"lobby": {"details": "{queue}", "state": "waiting for friends"},
+			"queue": {"details": "{queue}", "state": "In Queue"},
+			"tft-in-game": {"details": "{queue}", "state": "In Game · lvl: {level}"}
+		}}
+	}`)
+
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	want := TFTConfig{Enabled: true, ShowTactician: true, ShowRank: false, ShowStats: true, ShowEmojis: false, ShowInClient: true}
+	if got.TFT != want {
+		t.Errorf("TFT = %+v, want %+v", got.TFT, want)
+	}
+	if got.Theme != "dark" || !got.OnboardingComplete || got.Display.Default.ShowRank {
+		t.Errorf("unrelated settings changed: %+v", got)
+	}
+	for ctx, state := range map[string]string{
+		"lobby":         "waiting for friends",
+		"tft-lobby":     "waiting for friends",
+		"tft-in-client": "In Teamfight Tactics",
+		"tft-queue":     "In Queue",
+		"tft-in-game":   "In Game · {stats}",
+	} {
+		if got.Presence.Templates[ctx].State != state {
+			t.Errorf("template %s state = %q, want %q", ctx, got.Presence.Templates[ctx].State, state)
+		}
+	}
+
+	raw, _ := os.ReadFile(path)
+	if schemaVersionOf(raw) != CurrentSchemaVersion {
+		t.Error("the upgrade was not written back")
+	}
+}
+
+func TestLoad_V1KeepsCustomTFTText(t *testing.T) {
+	writeConfigFile(t, `{"schema_version": 1, "discord_app_id": "999",
+		"presence": {"templates": {"tft-in-game": {"details": "{queue}", "state": "rolling at {level}"}}}}`)
+
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if state := got.Presence.Templates["tft-in-game"].State; state != "rolling at {level}" {
+		t.Errorf("state = %q, want the user's own text", state)
+	}
+}
+
+func TestLoad_V2WithoutTFTBlockKeepsTFTOn(t *testing.T) {
+	writeConfigFile(t, `{"schema_version": 2, "discord_app_id": "999"}`)
+
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.TFT != defaultTFTConfig() {
+		t.Errorf("TFT = %+v, want the defaults", got.TFT)
+	}
+}

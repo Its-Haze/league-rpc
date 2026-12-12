@@ -9,6 +9,9 @@ const (
 	QueueARAM  QueueID = 450
 	QueueTFT   QueueID = 1090
 	QueueArena QueueID = 1700
+
+	QueueTFTHyperRoll QueueID = 1130
+	QueueTFTDoubleUp  QueueID = 1160
 )
 
 // GameMode represents different game modes

@@ -84,8 +84,8 @@ func (s *guiService) RenderTemplatePreview(ctx string, tmpl config.TemplatePair,
 
 // GetDisplayPreview renders ctx's template with showStats/showEmojis
 // honored, for the Display screen's live preview of the current settings.
-func (s *guiService) GetDisplayPreview(ctx string, tmpl config.TemplatePair, showStats bool, showEmojis bool) (app.TemplatePreview, error) {
-	return s.app.GetDisplayPreview(ctx, tmpl, showStats, showEmojis)
+func (s *guiService) GetDisplayPreview(ctx string, tmpl config.TemplatePair, showStats, showEmojis, showTactician bool) (app.TemplatePreview, error) {
+	return s.app.GetDisplayPreview(ctx, tmpl, showStats, showEmojis, showTactician)
 }
 
 // GetPreviewAssets returns sample image URLs for the Display screen's preview.

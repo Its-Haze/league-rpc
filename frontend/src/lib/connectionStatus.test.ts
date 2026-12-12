@@ -6,6 +6,8 @@ function snapshot(over: Partial<StatusSnapshot> = {}): StatusSnapshot {
   return {
     league_process: true,
     lcu_connected: true,
+    tft_process: false,
+    tft_connected: false,
     lcu_stalled: false,
     discord_linked: false,
     discord_connected: true,
@@ -31,9 +33,9 @@ describe("summarizeConnection", () => {
     expect(summarizeConnection(s).label).toBe("Paused");
   });
 
-  it("treats a closed League as idle, not a fault", () => {
+  it("treats no open game as idle, not a fault", () => {
     expect(summarizeConnection(snapshot({ league_process: false }))).toEqual({
-      label: "League closed",
+      label: "No game open",
       tone: "idle",
     });
   });
@@ -46,6 +48,18 @@ describe("summarizeConnection", () => {
   it("stops saying Connecting once the daemon reports a stall", () => {
     const s = snapshot({ lcu_connected: false, lcu_stalled: true });
     expect(summarizeConnection(s)).toEqual({ label: "Can't reach League", tone: "warn" });
+  });
+
+  it("treats TFT on its own as a running game", () => {
+    const s = snapshot({ league_process: false, lcu_connected: false, tft_process: true });
+    expect(summarizeConnection(s).label).toBe("Connecting");
+    expect(summarizeConnection({ ...s, tft_connected: true }).label).toBe("Connected");
+  });
+
+  it("is connected through TFT while League is still starting", () => {
+    const s = snapshot({ lcu_connected: false, tft_process: true, tft_connected: true });
+    expect(summarizeConnection(s).label).toBe("Connected");
+    expect(summarizeConnection({ ...s, lcu_stalled: true }).label).toBe("Can't reach League");
   });
 
   it("ignores a stale stall flag once the LCU connects", () => {

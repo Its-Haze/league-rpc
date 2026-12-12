@@ -53,6 +53,9 @@ const (
 	LeagueClientProcessName   = "LeagueClient.exe"
 	LeagueClientUxProcessName = "LeagueClientUx.exe"
 	RiotClientProcessName     = "RiotClientServices.exe"
+
+	TFTClientProcessName = "TFTClient.exe"
+	TFTGameProcessName   = "TFTClient-Win64-Shipping.exe"
 )
 
 // SmallText is the small-icon hover tooltip shown on every presence state.

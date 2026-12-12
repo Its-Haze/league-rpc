@@ -37,7 +37,7 @@ export function SettingsStep({ cfg, applyPatch }: SettingsStepProps) {
 
   useEffect(() => {
     let cancelled = false;
-    GetDisplayPreview("in-game", inGameTemplate, showStats, showEmojis)
+    GetDisplayPreview("in-game", inGameTemplate, showStats, showEmojis, true)
       .then((p) => {
         if (!cancelled) setInGamePreview({ details: p.details, state: p.state });
       })
@@ -49,7 +49,7 @@ export function SettingsStep({ cfg, applyPatch }: SettingsStepProps) {
 
   useEffect(() => {
     let cancelled = false;
-    GetDisplayPreview("in-client", inClientTemplate, showStats, showEmojis)
+    GetDisplayPreview("in-client", inClientTemplate, showStats, showEmojis, true)
       .then((p) => {
         if (!cancelled) setInClientPreview({ details: p.details, state: p.state });
       })

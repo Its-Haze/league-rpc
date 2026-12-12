@@ -6,12 +6,14 @@ import (
 	"github.com/its-haze/league-rpc/internal/discord"
 	"github.com/its-haze/league-rpc/internal/lcu"
 	"github.com/its-haze/league-rpc/internal/livegame"
+	"github.com/its-haze/league-rpc/internal/tft"
 )
 
 // Compile-time checks that the real clients satisfy Connector.
 var (
 	_ Connector      = (*discord.Client)(nil)
 	_ Connector      = (*lcu.Client)(nil)
+	_ Connector      = (*tft.Source)(nil)
 	_ liveGamePoller = (*livegame.Poller)(nil)
 )
 
@@ -28,8 +30,8 @@ const (
 	DefaultPlaceholderInterval  = 5 * time.Second
 )
 
-// discordGate is a Gate that waits for League's process and Discord's
-// process to both be running before allowing a connect attempt. See ADR-0003.
+// discordGate is a Gate that waits for a supported game's process and
+// Discord's process to both be running before allowing a connect attempt. See ADR-0003.
 type discordGate struct {
 	checker ProcessChecker
 	league  LeagueDetector
@@ -43,7 +45,7 @@ func (g *discordGate) Ready() (bool, error) {
 }
 
 // NewDiscordSupervisor builds the production Discord Connection Supervisor.
-// league is typically the already-built LCUSupervisor.
+// league reports whether any supported game client is running.
 func NewDiscordSupervisor(client *discord.Client, checker ProcessChecker, league LeagueDetector) *DiscordSupervisor {
 	return newDiscordSupervisor(client, checker, league, DefaultRetryInterval, DefaultConnectPollInterval, DefaultProcessPollInterval,
 		WithGate(&discordGate{checker: checker, league: league}))
@@ -52,4 +54,9 @@ func NewDiscordSupervisor(client *discord.Client, checker ProcessChecker, league
 // NewLeagueSupervisor builds the production LCU Connection Supervisor.
 func NewLeagueSupervisor(client *lcu.Client, checker ProcessChecker) *LCUSupervisor {
 	return NewLCUSupervisor(client, checker, DefaultRetryInterval, DefaultConnectPollInterval, DefaultProcessPollInterval)
+}
+
+// NewProductionTFTSupervisor builds the production TFT Connection Supervisor.
+func NewProductionTFTSupervisor(source *tft.Source, checker ProcessChecker, enabled func() bool) *TFTSupervisor {
+	return NewTFTSupervisor(source, checker, enabled, DefaultRetryInterval, DefaultConnectPollInterval, DefaultProcessPollInterval)
 }

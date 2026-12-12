@@ -14,13 +14,15 @@ import (
 )
 
 type fakeConns struct {
-	discord, lcu, league, stalled, linked atomic.Bool
+	discord, lcu, league, stalled, linked, tftProcess, tft atomic.Bool
 }
 
 func (f *fakeConns) DiscordConnected() bool      { return f.discord.Load() }
 func (f *fakeConns) LCUConnected() bool          { return f.lcu.Load() }
 func (f *fakeConns) LeagueProcessDetected() bool { return f.league.Load() }
 func (f *fakeConns) LCUStalled() bool            { return f.stalled.Load() }
+func (f *fakeConns) TFTProcessDetected() bool    { return f.tftProcess.Load() }
+func (f *fakeConns) TFTConnected() bool          { return f.tft.Load() }
 func (f *fakeConns) DiscordLinked() bool         { return f.linked.Load() }
 
 type fakeProbe struct {

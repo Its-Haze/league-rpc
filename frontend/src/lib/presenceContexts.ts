@@ -1,4 +1,4 @@
-// The presence contexts internal/presence/template knows about, display order.
+// The League contexts internal/presence/template knows about, display order.
 export const PRESENCE_CONTEXTS = [
   "in-client",
   "lobby",
@@ -6,11 +6,13 @@ export const PRESENCE_CONTEXTS = [
   "queue",
   "champ-select",
   "in-game",
-  "tft-in-game",
   "spectating",
 ] as const;
 
-export type PresenceContext = (typeof PRESENCE_CONTEXTS)[number];
+// The same for Teamfight Tactics, edited on its own screen.
+export const TFT_CONTEXTS = ["tft-in-client", "tft-lobby", "tft-queue", "tft-in-game"] as const;
+
+export type PresenceContext = (typeof PRESENCE_CONTEXTS)[number] | (typeof TFT_CONTEXTS)[number];
 
 export const PRESENCE_CONTEXT_LABELS: Record<PresenceContext, string> = {
   "in-client": "In client",
@@ -19,10 +21,13 @@ export const PRESENCE_CONTEXT_LABELS: Record<PresenceContext, string> = {
   queue: "Queue",
   "champ-select": "Champ select",
   "in-game": "In game",
-  "tft-in-game": "TFT in game",
   spectating: "Spectating",
+  "tft-in-client": "In client",
+  "tft-lobby": "Lobby",
+  "tft-queue": "Queue",
+  "tft-in-game": "In game",
 };
 
 export function isPresenceContext(value: string): value is PresenceContext {
-  return (PRESENCE_CONTEXTS as readonly string[]).includes(value);
+  return ([...PRESENCE_CONTEXTS, ...TFT_CONTEXTS] as readonly string[]).includes(value);
 }

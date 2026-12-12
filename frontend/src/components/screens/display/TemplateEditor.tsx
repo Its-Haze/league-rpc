@@ -20,9 +20,16 @@ const COMMIT_DELAY_MS = 400;
 function previewImages(
   ctx: PresenceContext,
   showRank: boolean,
+  showTactician: boolean,
   assets: PreviewAssets | null,
 ): { largeImage?: string; smallImage?: string } {
   if (!assets) return {};
+
+  // BuildTFTPresence: the tactician, or the TFT icon when it's turned off.
+  const tft = showTactician
+    ? { largeImage: assets.tft_companion_url, smallImage: assets.tft_icon_url }
+    : { largeImage: assets.tft_icon_url, smallImage: assets.league_logo_url };
+
   switch (ctx) {
     case "in-client":
       // BuildInClientPresence never swaps in a rank emblem.
@@ -54,12 +61,12 @@ function previewImages(
         largeImage: assets.champion_skin_url,
         smallImage: showRank ? assets.rank_emblem_url : assets.league_logo_url,
       };
+    case "tft-in-client":
+      return tft;
+    case "tft-lobby":
+    case "tft-queue":
     case "tft-in-game":
-      // BuildTFTInGamePresence: TFT companion large image, league logo small
-      return {
-        largeImage: assets.tft_companion_url,
-        smallImage: showRank ? assets.rank_emblem_url : assets.league_logo_url,
-      };
+      return showRank ? { ...tft, smallImage: assets.rank_emblem_url } : tft;
     case "spectating":
       // BuildSpectatingPresence: always the league logo as the small image.
       return { largeImage: assets.champion_skin_url, smallImage: assets.league_logo_url };
@@ -75,6 +82,8 @@ export interface TemplateEditorProps {
   showRank: boolean;
   showStats: boolean;
   showEmojis: boolean;
+  /** TFT contexts only; League has no tactician to show. */
+  showTactician?: boolean;
   /** The built-in details/state pair for ctx, for the per-line reset button.
    * Undefined while defaults haven't loaded yet, which just hides the button. */
   defaultValue?: TemplatePair;
@@ -82,7 +91,7 @@ export interface TemplateEditorProps {
 
 // One presence context's editor: details/state text fields, a live preview
 // rendered through the real template engine, and a token reference.
-export function TemplateEditor({ ctx, value, onChange, showRank, showStats, showEmojis, defaultValue }: TemplateEditorProps) {
+export function TemplateEditor({ ctx, value, onChange, showRank, showStats, showEmojis, showTactician = true, defaultValue }: TemplateEditorProps) {
   const [tokens, setTokens] = useState<string[]>([]);
   const [preview, setPreview] = useState<{ details: string; state: string; warnings: string[] }>({
     details: "",
@@ -120,7 +129,7 @@ export function TemplateEditor({ ctx, value, onChange, showRank, showStats, show
     }
 
     let cancelled = false;
-    GetDisplayPreview(ctx, debouncedDraft, showStats, showEmojis)
+    GetDisplayPreview(ctx, debouncedDraft, showStats, showEmojis, showTactician)
       .then((p) => {
         if (!cancelled) setPreview({ details: p.details, state: p.state, warnings: p.warnings ?? [] });
       })
@@ -129,9 +138,9 @@ export function TemplateEditor({ ctx, value, onChange, showRank, showStats, show
       cancelled = true;
     };
     // onChange is expected to be stable enough per render; only ctx, the
-  }, [ctx, debouncedDraft, showStats, showEmojis]);
+  }, [ctx, debouncedDraft, showStats, showEmojis, showTactician]);
 
-  const { largeImage, smallImage } = previewImages(ctx, showRank, assets);
+  const { largeImage, smallImage } = previewImages(ctx, showRank, showTactician, assets);
 
   return (
     <div className="flex flex-col gap-4">

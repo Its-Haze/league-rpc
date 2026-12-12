@@ -1,13 +1,17 @@
 package daemon
 
 import (
+	"net/http"
+
 	"github.com/its-haze/league-rpc/internal/championdata"
 	"github.com/its-haze/league-rpc/internal/config"
 	"github.com/its-haze/league-rpc/internal/discord"
 	"github.com/its-haze/league-rpc/internal/lcu"
 	"github.com/its-haze/league-rpc/internal/livegame"
 	"github.com/its-haze/league-rpc/internal/process"
+	"github.com/its-haze/league-rpc/internal/riotclient"
 	"github.com/its-haze/league-rpc/internal/state"
+	"github.com/its-haze/league-rpc/internal/tft"
 	"github.com/rs/zerolog"
 )
 
@@ -22,13 +26,27 @@ func Wire(store *config.Store, logger zerolog.Logger) *Daemon {
 	checker := process.NewChecker()
 
 	lcuSup := NewLeagueSupervisor(lcuClient, checker)
-	discordSup := NewDiscordSupervisor(discordClient, checker, lcuSup)
+
+	tftState := state.NewManager(logger)
+	tftSource := tft.NewSource(
+		riotclient.New(riotclient.Options{Logger: logger}),
+		tft.NewCatalogue(&http.Client{}),
+		tft.NewMatchFile(),
+		tftState,
+		logger,
+	)
+	tftSup := NewProductionTFTSupervisor(tftSource, checker, func() bool { return store.Load().TFT.Enabled })
+
+	discordSup := NewDiscordSupervisor(discordClient, checker, anyDetector{lcuSup, tftSup})
 
 	championResolver := championdata.NewResolver(championdata.NewProductionHTTPDoer())
 	liveGamePoller := livegame.NewPoller(liveGameClient, championResolver, stateMgr, store, logger)
 
 	d := New(discordSup, lcuSup, updater, stateMgr, liveGamePoller, logger,
 		DefaultPresencePollInterval, DefaultPlaceholderInterval)
-	d.discordLinked = lcuClient.DiscordLinked
+	d.AddTFT(tftSup, tftState, store.Load)
+	d.discordLinked = func() bool {
+		return lcuClient.DiscordLinked() || tftSource.DiscordLinked()
+	}
 	return d
 }

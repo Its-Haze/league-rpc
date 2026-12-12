@@ -10,6 +10,7 @@ import { Sidebar } from "./Sidebar";
 import { TitleBar } from "./TitleBar";
 import { HomeScreen } from "../screens/HomeScreen";
 import { DisplayScreen } from "../screens/DisplayScreen";
+import { TFTScreen } from "../screens/TFTScreen";
 import { BehaviorScreen } from "../screens/BehaviorScreen";
 import { AdvancedScreen } from "../screens/AdvancedScreen";
 import { FaqScreen } from "../screens/FaqScreen";
@@ -60,6 +61,7 @@ export function AppShell({ theme, onThemeChange, themeDisabled, error }: AppShel
               <div key={section} className="pane-enter">
                 {section === "home" && <HomeScreen />}
                 {section === "display" && <DisplayScreen />}
+                {section === "tft" && <TFTScreen />}
                 {section === "behavior" && <BehaviorScreen />}
                 {section === "advanced" && <AdvancedScreen />}
                 {section === "faq" && <FaqScreen />}

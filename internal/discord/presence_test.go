@@ -2,7 +2,6 @@ package discord
 
 import (
 	"testing"
-	"time"
 
 	"github.com/its-haze/league-rpc/internal/config"
 	"github.com/its-haze/league-rpc/internal/state"
@@ -201,29 +200,6 @@ func TestMapStateToPresence_WatchingRoutesToSpectating(t *testing.T) {
 	}
 }
 
-func TestBuildTFTInGamePresence_UsesResolvedGameStartTime(t *testing.T) {
-	cfg := config.DefaultConfig()
-	st := state.NewState()
-	st.GameStartTime = 1000
-
-	got := BuildTFTInGamePresence(st, cfg)
-	if got.Start != 1000 {
-		t.Errorf("Start = %d, want 1000 (the poller-supplied GameStartTime)", got.Start)
-	}
-}
-
-func TestBuildTFTInGamePresence_FallsBackToNowWhenGameStartTimeUnresolved(t *testing.T) {
-	cfg := config.DefaultConfig()
-	st := state.NewState()
-	st.GameStartTime = 0
-
-	before := time.Now().Unix()
-	got := BuildTFTInGamePresence(st, cfg)
-	if got.Start < before {
-		t.Errorf("Start = %d, want >= %d (fallback to time.Now())", got.Start, before)
-	}
-}
-
 func TestBuildInCustomLobbyPresence_DetailsIsQueueNameStateIsFixed(t *testing.T) {
 	cfg := config.DefaultConfig()
 	st := state.NewState()
@@ -262,17 +238,6 @@ func TestBuildInQueuePresence_StateIsPlainInQueueRegardlessOfClash(t *testing.T)
 	got := BuildInQueuePresence(st, cfg)
 	if want := "In Queue"; got.State != want {
 		t.Errorf("State = %q, want %q (Clash no longer gets a special-cased state)", got.State, want)
-	}
-}
-
-func TestBuildTFTInGamePresence_StateShowsLevel(t *testing.T) {
-	cfg := config.DefaultConfig()
-	st := state.NewState()
-	st.Level = 7
-
-	got := BuildTFTInGamePresence(st, cfg)
-	if want := "In Game · lvl: 7"; got.State != want {
-		t.Errorf("State = %q, want %q", got.State, want)
 	}
 }
 

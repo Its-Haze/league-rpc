@@ -27,10 +27,7 @@ func queueDisplayName(st *state.State) string {
 func BuildInClientPresence(st *state.State, cfg *config.Config) *RPCData {
 	emoji := ""
 	if cfg.Presence.ShowEmojis {
-		emoji = "\U0001F7E2" // green circle
-		if st.Availability == types.AvailabilityAway {
-			emoji = "\U0001F534" // red circle
-		}
+		emoji = availabilityEmoji(st.Availability)
 	}
 
 	details, stateText := renderPresenceText(cfg, template.ContextInClient, map[string]string{
@@ -55,12 +52,6 @@ func BuildInLobbyPresence(st *state.State, cfg *config.Config) *RPCData {
 	largeText := FormatGameModeName(st.GameMode)
 	smallImage := GetMapIconURL(st.MapID)
 	smallText := constants.SmallText
-
-	// Handle TFT - use companion instead of profile icon
-	if st.GameMode == types.GameModeTFT && st.TFTCompanionIcon != "" {
-		largeImage = st.TFTCompanionIcon
-		largeText = st.TFTCompanionName
-	}
 
 	// Rank known: swap the tooltip for the credit line, small image/text for
 	// the rank emblem/tier.
@@ -259,41 +250,6 @@ func BuildInGamePresence(st *state.State, cfg *config.Config) *RPCData {
 	}
 }
 
-// BuildTFTInGamePresence builds RPC data for TFT games
-func BuildTFTInGamePresence(st *state.State, cfg *config.Config) *RPCData {
-	largeImage := st.TFTCompanionIcon
-	largeText := st.TFTCompanionName
-	smallImage := GetLeagueLogoURL()
-	smallText := constants.SmallText
-
-	// Use TFT rank if available
-	if cfg.Display.Default.ShowRank && !st.TFTRank.IsEmpty() {
-		smallImage = GetRankEmblemURL(st.TFTRank.Tier)
-		smallText = st.TFTRank.String()
-	}
-
-	details, gameState := renderPresenceText(cfg, template.ContextTFTInGame, map[string]string{
-		"queue": queueDisplayName(st),
-		"level": strconv.Itoa(st.Level),
-	})
-
-	// Loading screen: GameStartTime isn't resolved yet, so fall back to now.
-	start := st.GameStartTime
-	if start == 0 {
-		start = time.Now().Unix()
-	}
-
-	return &RPCData{
-		LargeImage: largeImage,
-		LargeText:  largeText,
-		SmallImage: smallImage,
-		SmallText:  smallText,
-		Details:    details,
-		State:      gameState,
-		Start:      start,
-	}
-}
-
 // BuildSpectatingPresence builds RPC data for when the player is spectating
 func BuildSpectatingPresence(st *state.State, cfg *config.Config) *RPCData {
 	largeImage := GetLeagueLogoLargeURL()
@@ -367,11 +323,6 @@ func getRankForQueue(st *state.State, queueID types.QueueID) (string, string) {
 	case types.QueueFlex:
 		if !st.SummonerRankFlex.IsEmpty() {
 			return GetRankEmblemURL(st.SummonerRankFlex.Tier), st.SummonerRankFlex.String()
-		}
-
-	case types.QueueTFT:
-		if !st.TFTRank.IsEmpty() {
-			return GetRankEmblemURL(st.TFTRank.Tier), st.TFTRank.String()
 		}
 
 	case types.QueueArena:

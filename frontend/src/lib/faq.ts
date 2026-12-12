@@ -59,7 +59,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       {
         question: "Discord shows nothing at all",
         answer:
-          "It only talks to Discord while League is running, so your status clears on purpose when you close the client. Check you're on the Discord desktop app too, the browser has no Rich Presence.",
+          "It only talks to Discord while League or Teamfight Tactics is running, so your status clears on purpose when you close the client. Check you're on the Discord desktop app too, the browser has no Rich Presence.",
       },
       {
         question: "Did I leave it paused?",
@@ -105,6 +105,16 @@ export const FAQ_GROUPS: FaqGroup[] = [
         question: "Does it support TFT, Arena, ARAM?",
         answer:
           "All of them. Rift, ARAM, Arena, TFT with Double Up and Hyper Roll, plus whatever mode is rotating this month.",
+      },
+      {
+        question: "What does it show for the new TFT client?",
+        answer:
+          "Your tactician, queue, party size, rank, queue and match timers, and your health and placement as of the latest fight. Swap tacticians and your status follows. Level, stage and LP are gone because the new client doesn't share them. Everything TFT is on the TFT page.",
+      },
+      {
+        question: "I have League and TFT open. Which one shows?",
+        answer:
+          "Whichever is further along: a game beats champ select or a queue, which beats a lobby, which beats sitting in the client. If both are idle, the one you opened last.",
       },
       {
         question: "Why does my CS jump instead of counting up?",

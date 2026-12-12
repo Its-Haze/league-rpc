@@ -12,7 +12,7 @@ const FEATURES: FeatureRow[] = [
   // Shared with native detection first, then league-rpc-only in priority order.
   { label: "Champion", native: true, leagueRpc: true },
   { label: "Skins, chromas & animated skins", native: false, leagueRpc: true },
-  { label: "TFT companion", native: false, leagueRpc: true },
+  { label: "TFT tactician, health & placement", native: false, leagueRpc: true },
   { label: "KDA & CS", native: false, leagueRpc: true },
   { label: "Accurate in-game timer", native: false, leagueRpc: true },
   { label: "Ranked stats", native: false, leagueRpc: true },

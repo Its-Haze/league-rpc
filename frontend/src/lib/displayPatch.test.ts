@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DefaultConfig } from "./testFixtures";
-import { withShowEmojis, withShowInClient, withShowRank, withShowStats } from "./displayPatch";
+import { withShowEmojis, withShowInClient, withShowRank, withShowStats, withTFT } from "./displayPatch";
 
 describe("withShowRank", () => {
   it("sets show_rank and keeps sibling display fields", () => {
@@ -37,5 +37,12 @@ describe("withShowInClient", () => {
     const cfg = DefaultConfig();
     const patch = withShowInClient(cfg, false);
     expect(patch.presence).toEqual({ ...cfg.presence, show_in_client: false });
+  });
+});
+
+describe("withTFT", () => {
+  it("changes only the named TFT setting and nothing of League's", () => {
+    const cfg = DefaultConfig();
+    expect(withTFT(cfg, { show_rank: false })).toEqual({ tft: { ...cfg.tft, show_rank: false } });
   });
 });

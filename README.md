@@ -34,7 +34,7 @@
 ## About
 
 League RPC is a Discord Rich Presence application for League of Legends. It reads your League
-client and shows what you're doing on your Discord profile, in place of the generic status
+or Teamfight Tactics client and shows what you're doing on your Discord profile, in place of the generic status
 Discord gives you. You control what appears and how each line is worded.
 
 ⭐ If you enjoy it, don't forget to star this project! ⭐
@@ -61,7 +61,7 @@ Got questions already? Don't hesitate to join the [Discord Community Server](htt
 1. Head over to the [Releases Page](https://github.com/its-haze/league-rpc/releases)
 2. Download `league-rpc-<version>-setup.exe` from the latest release (it's under Assets)
 3. Run it and accept the Windows security popup if it shows up
-4. Start League and Discord, in whatever order you like
+4. Start League or TFT and Discord, in whatever order you like
 5. That's it! ✨
 
 Closing the window keeps League RPC running in your system tray. Quit from there when you want it to stop.
@@ -89,7 +89,7 @@ There's an online and away marker too, if you want it.
 
 Your rank emblem, right there on your presence.
 - **Solo/Duo and Flex**: your emblem and LP
-- **TFT**: your TFT emblem and LP
+- **TFT**: your TFT emblem. The TFT client doesn't share LP
 - **Arena**: your medallion and rating
 
 Whichever queue you're in is the one that gets shown, so a Flex game never advertises your Solo/Duo rank. If you'd rather keep it to yourself, turn **Show rank** off in the app.
@@ -137,7 +137,11 @@ Ultimate skins animate on Discord.
 
 ### TFT (Teamfight Tactics)
 
-Showcase your favourite TFT Companion!
+Showcase your favourite tactician! Swap it in the client and your presence follows.
+
+League RPC works with the standalone TFT client. It shows your queue and party, how long you've been searching, and your health and placement during a match. TFT has its own page in the app, with its own settings and text.
+
+Got League and TFT open together? The busier one is shown, so a League game always wins over TFT sitting idle in the background.
 
 ![tft-companion-1](images/tft_companion_showcase_1.png) ![tft-companion-2](images/tft_companion_showcase_2.png)
 

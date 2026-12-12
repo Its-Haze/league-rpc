@@ -18,6 +18,8 @@ type Connections interface {
 	DiscordConnected() bool
 	LCUConnected() bool
 	LeagueProcessDetected() bool
+	TFTProcessDetected() bool
+	TFTConnected() bool
 	LCUStalled() bool
 	DiscordLinked() bool
 }
@@ -33,6 +35,8 @@ type PresenceProbe interface {
 type StatusSnapshot struct {
 	LeagueProcess    bool             `json:"league_process"`
 	LCUConnected     bool             `json:"lcu_connected"`
+	TFTProcess       bool             `json:"tft_process"`
+	TFTConnected     bool             `json:"tft_connected"`
 	DiscordConnected bool             `json:"discord_connected"`
 	LCUStalled       bool             `json:"lcu_stalled"`
 	DiscordLinked    bool             `json:"discord_linked"`
@@ -46,6 +50,8 @@ type StatusSnapshot struct {
 func (s StatusSnapshot) equal(o StatusSnapshot) bool {
 	if s.LeagueProcess != o.LeagueProcess ||
 		s.LCUConnected != o.LCUConnected ||
+		s.TFTProcess != o.TFTProcess ||
+		s.TFTConnected != o.TFTConnected ||
 		s.LCUStalled != o.LCUStalled ||
 		s.DiscordLinked != o.DiscordLinked ||
 		s.DiscordConnected != o.DiscordConnected ||
@@ -107,6 +113,8 @@ func (b *statusBridge) snapshot() StatusSnapshot {
 	return StatusSnapshot{
 		LeagueProcess:    b.conns.LeagueProcessDetected(),
 		LCUConnected:     b.conns.LCUConnected(),
+		TFTProcess:       b.conns.TFTProcessDetected(),
+		TFTConnected:     b.conns.TFTConnected(),
 		LCUStalled:       b.conns.LCUStalled(),
 		DiscordLinked:    b.conns.DiscordLinked(),
 		DiscordConnected: b.conns.DiscordConnected(),

@@ -1,6 +1,8 @@
 # Discord's connection is gated by League's process, not independent of it
 
-**Status**: accepted
+**Status**: accepted, amended by [0007](0007-tft-client-as-a-second-presence-source.md)
+
+> Teamfight Tactics later became its own client. The gate now opens when either the League client or the TFT client is running. The rest of this decision still holds, including the rejection of the Riot Client launcher as a trigger.
 
 ADR-0002 established that the Discord and LCU Connection Supervisors run independently: League being closed must not block waiting for Discord, and vice versa. That held for LCU, but for Discord it meant the Daemon would connect to Discord and publish presence the moment Discord itself was running, regardless of whether League was open at all. Closing League left the last real presence sitting on the user's Discord profile indefinitely, since nothing ever told the Discord connection to go away.
 

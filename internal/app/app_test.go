@@ -222,7 +222,7 @@ func TestApp_RenderTemplatePreview_EmptyMapUsesSampleData(t *testing.T) {
 func TestApp_GetDisplayPreview_ShowsStatsWhenEnabled(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
 
-	got, err := a.GetDisplayPreview("in-game", config.TemplatePair{}, true, true)
+	got, err := a.GetDisplayPreview("in-game", config.TemplatePair{}, true, true, true)
 	if err != nil {
 		t.Fatalf("GetDisplayPreview: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestApp_GetDisplayPreview_ShowsStatsWhenEnabled(t *testing.T) {
 func TestApp_GetDisplayPreview_HidesStatsWhenDisabled(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
 
-	got, err := a.GetDisplayPreview("in-game", config.TemplatePair{}, false, true)
+	got, err := a.GetDisplayPreview("in-game", config.TemplatePair{}, false, true, true)
 	if err != nil {
 		t.Fatalf("GetDisplayPreview: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestApp_GetDisplayPreview_HidesStatsWhenDisabled(t *testing.T) {
 func TestApp_GetDisplayPreview_HidesEmojiWhenDisabled(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
 
-	got, err := a.GetDisplayPreview("in-client", config.TemplatePair{}, true, false)
+	got, err := a.GetDisplayPreview("in-client", config.TemplatePair{}, true, false, true)
 	if err != nil {
 		t.Fatalf("GetDisplayPreview: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestApp_GetDisplayPreview_HidesEmojiWhenDisabled(t *testing.T) {
 
 func TestApp_GetDisplayPreview_RejectsUnknownContext(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
-	if _, err := a.GetDisplayPreview("bogus", config.TemplatePair{}, true, true); err == nil {
+	if _, err := a.GetDisplayPreview("bogus", config.TemplatePair{}, true, true, true); err == nil {
 		t.Fatal("accepted an unknown presence context")
 	}
 }
@@ -266,7 +266,7 @@ func TestApp_GetPreviewAssets_ReturnsNonEmptyURLs(t *testing.T) {
 	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
 
 	got := a.GetPreviewAssets()
-	if got.ChampionSkinURL == "" || got.TFTCompanionURL == "" || got.RankEmblemURL == "" || got.LeagueLogoURL == "" {
+	if got.ChampionSkinURL == "" || got.TFTCompanionURL == "" || got.TFTIconURL == "" || got.RankEmblemURL == "" || got.LeagueLogoURL == "" {
 		t.Fatalf("GetPreviewAssets() = %+v, want every URL populated", got)
 	}
 }
@@ -364,5 +364,18 @@ func TestApp_PauseDelegatesToPauser(t *testing.T) {
 	a.SetPaused(false)
 	if p.paused || a.IsPaused() {
 		t.Fatal("SetPaused(false) did not reach the pauser")
+	}
+}
+
+func TestApp_GetDisplayPreview_HonorsTFTToggles(t *testing.T) {
+	a := New(config.NewStore(config.DefaultConfig()), &fakePauser{})
+	tmpl := config.TemplatePair{Details: "{queue} - {tactician}", State: "{stats} {health} {placement}"}
+
+	got, err := a.GetDisplayPreview("tft-in-game", tmpl, false, true, false)
+	if err != nil {
+		t.Fatalf("GetDisplayPreview: %v", err)
+	}
+	if got.Details != "Teamfight Tactics (Ranked)" || got.State != "" {
+		t.Errorf("preview = %q / %q, want the tactician and stats gone", got.Details, got.State)
 	}
 }

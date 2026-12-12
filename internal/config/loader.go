@@ -62,7 +62,8 @@ func Load() (*Config, error) {
 	}
 
 	// Parse JSON
-	var config Config
+	// A file missing TFT settings gets the defaults; zero would switch TFT off.
+	config := Config{TFT: defaultTFTConfig()}
 	if err := json.Unmarshal(data, &config); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
 	}

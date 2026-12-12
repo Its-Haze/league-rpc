@@ -47,6 +47,9 @@ type RankedStats struct {
 	Tier         Tier     `json:"tier"`
 	Division     Division `json:"division"`
 	LeaguePoints int      `json:"league_points"`
+
+	// PointsUnknown is set when the source has no LP, as the Riot Client doesn't.
+	PointsUnknown bool `json:"points_unknown,omitempty"`
 }
 
 // String returns a formatted string representation of the rank
@@ -61,6 +64,9 @@ func (r *RankedStats) String() string {
 		divisionPart = " " + string(r.Division)
 	}
 
+	if r.PointsUnknown {
+		return r.Tier.DisplayName() + divisionPart
+	}
 	return fmt.Sprintf("%s%s: %d LP", r.Tier.DisplayName(), divisionPart, r.LeaguePoints)
 }
 

@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/its-haze/league-rpc/internal/config"
 	"github.com/its-haze/league-rpc/internal/discord"
 	"github.com/its-haze/league-rpc/internal/state"
 	"github.com/its-haze/league-rpc/pkg/types"
@@ -49,7 +50,7 @@ const (
 	modeCleared
 )
 
-// Daemon owns the Discord and LCU Connection Supervisors and drives Discord
+// Daemon owns the Discord, LCU and TFT Connection Supervisors and drives Discord
 // presence off their state. Run is the single seam here. See ADR-0002.
 type Daemon struct {
 	discord  discordRunner
@@ -58,6 +59,10 @@ type Daemon struct {
 	state    *state.Manager
 	liveGame liveGamePoller
 	logger   zerolog.Logger
+
+	// tft is the standalone TFT client, nil until AddTFT.
+	tft    *feed
+	config func() *config.Config
 
 	presencePollInterval time.Duration
 	placeholderInterval  time.Duration
@@ -115,8 +120,23 @@ func New(
 		presencePollInterval: presencePollInterval,
 		placeholderInterval:  placeholderInterval,
 		pauseSignal:          make(chan struct{}, 1),
+		config:               config.DefaultConfig,
 	}
 }
+
+// AddTFT adds the standalone TFT client as a second source of presence. Call
+// it before Run. cfg supplies the live settings used to rank the two clients.
+func (d *Daemon) AddTFT(sup lcuRunner, stateMgr *state.Manager, cfg func() *config.Config) {
+	d.tft = &feed{sup: sup, state: stateMgr}
+	d.config = cfg
+}
+
+// TFTConnected reports whether the TFT client is being read.
+func (d *Daemon) TFTConnected() bool { return d.tft != nil && d.tft.sup.Connected() }
+
+// TFTProcessDetected reports whether the TFT client is running and turned on
+// in settings.
+func (d *Daemon) TFTProcessDetected() bool { return d.tft != nil && d.tft.sup.LeagueProcessDetected() }
 
 // SetPaused sets the runtime pause flag and wakes the presence loop so it
 // takes effect at once. Paused clears presence; unpausing resumes it.
@@ -151,7 +171,7 @@ func (d *Daemon) LastSent() discord.LastSent { return d.updater.LastSent() }
 // bridge, independent of the presence loop's own subscription.
 func (d *Daemon) SubscribeState() <-chan *state.State { return d.state.Subscribe() }
 
-// Run starts both supervisors and the presence loop, and blocks until ctx
+// Run starts every supervisor and the presence loop, and blocks until ctx
 // is canceled; a connection failure on either side never returns early.
 func (d *Daemon) Run(ctx context.Context) {
 	var wg sync.WaitGroup
@@ -174,16 +194,31 @@ func (d *Daemon) Run(ctx context.Context) {
 		d.presenceLoop(ctx)
 	}()
 
+	if d.tft != nil {
+		wg.Go(func() { d.tft.sup.Run(ctx) })
+	}
+
 	wg.Wait()
 }
 
-// presenceLoop shows real presence once the LCU connects, a rotating
-// placeholder while League is launching, or clears presence. See ADR-0002.
+// presenceLoop shows the busiest connected client, a rotating placeholder
+// while League is launching, or clears presence. See ADR-0002 and ADR-0007.
 func (d *Daemon) presenceLoop(ctx context.Context) {
 	ticker := time.NewTicker(d.presencePollInterval)
 	defer ticker.Stop()
 
 	cfgUpdates := d.updater.ConfigChanges()
+
+	league := &feed{sup: d.lcu, state: d.state}
+	picker := &feedPicker{feeds: []*feed{league}, config: d.config}
+	var tftUpdates <-chan *state.State
+	if d.tft != nil {
+		picker.feeds = append(picker.feeds, d.tft)
+		tftUpdates = d.tft.state.Updates()
+	}
+
+	// active is the client shown while mode == modeConnected.
+	var active *feed
 
 	mode := modeUnknown
 	discordConnected := false
@@ -255,6 +290,30 @@ func (d *Daemon) presenceLoop(ctx context.Context) {
 	}
 	defer stopLiveGame()
 
+	// checkStall tracks how long League has been up without the LCU answering,
+	// which in practice means credential discovery is failing.
+	checkStall := func() {
+		if !d.lcu.LeagueProcessDetected() || d.lcu.Connected() {
+			stalledSince, stallLogged = time.Time{}, false
+			d.lcuStalled.Store(false)
+			return
+		}
+		if stalledSince.IsZero() {
+			stalledSince = d.now()
+		}
+		waited := d.now().Sub(stalledSince)
+		if waited < lcuStallThreshold {
+			return
+		}
+		d.lcuStalled.Store(true)
+		if !stallLogged {
+			d.logger.Warn().
+				Dur("waited", waited).
+				Msg("League is running but the League Client API is not answering; check that League RPC can read the client's port")
+			stallLogged = true
+		}
+	}
+
 	// reconcile picks the presence mode from the current connection and pause
 	// state. It runs on every poll tick and on any pause-flag change.
 	reconcile := func() {
@@ -276,38 +335,30 @@ func (d *Daemon) presenceLoop(ctx context.Context) {
 		if nowConnected && !discordConnected {
 			switch mode {
 			case modeConnected:
-				d.updater.ImmediateUpdate(d.state.Get())
+				d.updater.ImmediateUpdate(active.state.Get())
 			case modePlaceholder:
 				sendPlaceholder()
 			}
 		}
 		discordConnected = nowConnected
 
-		// League is up but Discord isn't reachable yet: log it once per
+		// A game is up but Discord isn't reachable yet: log it once per
 		// edge, not on every poll tick, so it isn't spammy.
-		if d.lcu.LeagueProcessDetected() && !nowConnected {
+		if (d.lcu.LeagueProcessDetected() || d.TFTProcessDetected()) && !nowConnected {
 			if !waitingForDiscordLogged {
-				d.logger.Info().Msg("League is running, waiting for Discord to be reachable")
+				d.logger.Info().Msg("A game client is running, waiting for Discord to be reachable")
 				waitingForDiscordLogged = true
 			}
 		} else {
 			waitingForDiscordLogged = false
 		}
 
-		switch {
-		case d.lcu.Connected():
-			d.lcuStalled.Store(false)
-			stallLogged = false
-			st := d.state.Get()
-			if mode != modeConnected {
-				stopPlaceholder()
-				// Skip while Discord isn't connected yet; the reconnect handler above resends once it is.
-				if d.discord.Connected() {
-					d.updater.ImmediateUpdate(st)
-				}
-				mode = modeConnected
-			}
+		checkStall()
 
+		// Port 2999 only serves League matches, so the poller follows League
+		// even while TFT is the one shown.
+		if d.lcu.Connected() {
+			st := d.state.Get()
 			switch st.GameFlowPhase {
 			case types.GameFlowInProgress:
 				startPlaying(st.GameMode)
@@ -316,29 +367,30 @@ func (d *Daemon) presenceLoop(ctx context.Context) {
 			default:
 				stopLiveGame()
 			}
+		} else {
+			stopLiveGame()
+		}
+
+		next := picker.pick()
+		switch {
+		case next != nil:
+			if mode != modeConnected || next != active {
+				stopPlaceholder()
+				active = next
+				mode = modeConnected
+				// Skip while Discord isn't connected yet; the reconnect handler above resends once it is.
+				if d.discord.Connected() {
+					d.updater.ImmediateUpdate(active.state.Get())
+				}
+			}
 
 		case d.lcu.LeagueProcessDetected():
 			if mode != modePlaceholder {
 				mode = modePlaceholder
 				placeholderStart = time.Now().Unix()
-				stalledSince = d.now()
-				stallLogged = false
-				d.lcuStalled.Store(false)
 				sendPlaceholder()
 				placeholderTicker = time.NewTicker(d.placeholderInterval)
 				placeholderC = placeholderTicker.C
-			}
-
-			// League has been up this long without the LCU answering, which
-			// in practice means credential discovery is failing.
-			if d.now().Sub(stalledSince) >= lcuStallThreshold {
-				d.lcuStalled.Store(true)
-				if !stallLogged {
-					d.logger.Warn().
-						Dur("waited", d.now().Sub(stalledSince)).
-						Msg("League is running but the League Client API is not answering; check that League RPC can read the client's port")
-					stallLogged = true
-				}
 			}
 
 		default:
@@ -348,10 +400,18 @@ func (d *Daemon) presenceLoop(ctx context.Context) {
 				mode = modeCleared
 			}
 		}
+	}
 
-		// The live game poller only ever runs while mode == modeConnected
+	// onState handles a change in one client: it either updates what is shown
+	// or may hand the presence to the other client.
+	onState := func(from *feed, st *state.State) {
 		if mode != modeConnected {
-			stopLiveGame()
+			return
+		}
+		if picker.pick() != active {
+			reconcile()
+		} else if from == active {
+			d.updater.DelayUpdate(st)
 		}
 	}
 
@@ -364,15 +424,22 @@ func (d *Daemon) presenceLoop(ctx context.Context) {
 			if !ok {
 				return
 			}
-			if mode == modeConnected {
-				d.updater.DelayUpdate(st)
+			onState(league, st)
+
+		case st, ok := <-tftUpdates:
+			if !ok {
+				return
 			}
+			onState(d.tft, st)
 
 		case <-cfgUpdates:
 			// Display settings may have changed; reflect them now instead of
 			// waiting for the next real state change or poll tick.
 			if mode == modeConnected {
-				d.updater.ImmediateUpdate(d.state.Get())
+				if next := picker.pick(); next != nil {
+					active = next
+				}
+				d.updater.ImmediateUpdate(active.state.Get())
 			}
 
 		case <-placeholderC:

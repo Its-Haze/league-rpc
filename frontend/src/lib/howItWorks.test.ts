@@ -15,8 +15,8 @@ describe("howItWorksCopy", () => {
       expect(steps.map((s) => s.title)).toEqual([
         "It starts",
         "It waits",
-        "League opens, it connects",
-        "League closes, it sleeps",
+        "Your game opens, it connects",
+        "Your game closes, it sleeps",
       ]);
       expect(steps.every((s) => s.body.length > 0)).toBe(true);
     }

@@ -296,14 +296,17 @@ func (a *App) RenderTemplatePreview(ctx string, tmpl config.TemplatePair, sample
 }
 
 // GetDisplayPreview renders ctx's template against sample data with the
-func (a *App) GetDisplayPreview(ctx string, tmpl config.TemplatePair, showStats bool, showEmojis bool) (TemplatePreview, error) {
+func (a *App) GetDisplayPreview(ctx string, tmpl config.TemplatePair, showStats, showEmojis, showTactician bool) (TemplatePreview, error) {
 	tctx := template.Context(ctx)
 	if !template.IsContext(tctx) {
 		return TemplatePreview{}, fmt.Errorf("unknown presence context %q", ctx)
 	}
 	sample := template.SampleData(tctx)
 	if !showStats {
-		sample["stats"] = ""
+		sample["stats"], sample["health"], sample["placement"] = "", "", ""
+	}
+	if !showTactician {
+		sample["tactician"] = ""
 	}
 	if !showEmojis {
 		sample["emoji"] = ""
@@ -316,6 +319,7 @@ func (a *App) GetDisplayPreview(ctx string, tmpl config.TemplatePair, showStats 
 type PreviewAssets struct {
 	ChampionSkinURL string `json:"champion_skin_url"`
 	TFTCompanionURL string `json:"tft_companion_url"`
+	TFTIconURL      string `json:"tft_icon_url"`
 	RankEmblemURL   string `json:"rank_emblem_url"`
 	LeagueLogoURL   string `json:"league_logo_url"`
 	ProfileIconURL  string `json:"profile_icon_url"`
@@ -326,13 +330,14 @@ type PreviewAssets struct {
 const previewProfileIconID = 588
 
 // Ossia, the default starter Little Legend, used as the sample TFT companion below.
-const previewTFTCompanionIconPath = "loadouts/companions/tooltip_akalidragon_ossia_tier1.png"
+const previewTFTCompanionIconPath = "loot/companions/akalidragon/loot_akalidragon_ossia_tier1.png"
 
 // GetPreviewAssets returns those sample image URLs.
 func (a *App) GetPreviewAssets() PreviewAssets {
 	return PreviewAssets{
 		ChampionSkinURL: discord.GetChampionSkinURL("Chogath", 1),
 		TFTCompanionURL: discord.GetTFTCompanionURL(previewTFTCompanionIconPath),
+		TFTIconURL:      discord.GetMapIconURL(types.MapTFT),
 		RankEmblemURL:   discord.GetRankEmblemURL(types.TierGold),
 		LeagueLogoURL:   discord.GetLeagueLogoURL(),
 		ProfileIconURL:  discord.GetProfileIconURL(previewProfileIconID),
